@@ -506,11 +506,20 @@ async function main() {
 		}
 		case 'web': {
 			const { exportWebComponent } = await import('./export/web.js');
-			if (!pos[0]) die('usage: clayform web <scene|template> [-o HeroModel.svelte|HeroModel.tsx|hero.html] [--interaction cursor-follow|scroll-rotate|hover-bounce|exploded|orbit]');
+			if (!pos[0]) die('usage: clayform web <scene|template> [-o Hero.svelte|Hero.tsx|Hero.r3f.tsx|Hero.threlte.svelte|hero.html] [--format html|svelte|react|r3f|threlte] [--interaction cursor-follow|scroll-rotate|hover-bounce|exploded|orbit]');
 			const scene = loadSceneSoft(pos[0]);
 			const b = await simplifyBuild(await buildSceneAsync(scene), flags.has('triangles') ? { triangles: Number(flags.get('triangles')) } : {});
-			const outOpt = flags.get('out') ?? `${stem(pos[0])}.html`;
-			const fmt = outOpt.endsWith('.svelte') ? 'svelte' : outOpt.endsWith('.tsx') || outOpt.endsWith('.jsx') ? 'react' : ((flags.get('format') ?? 'html') as 'html' | 'svelte' | 'react');
+			const outOpt = flags.get('out');
+			const fmt = (flags.get('format') ??
+				(outOpt?.endsWith('.threlte.svelte')
+					? 'threlte'
+					: outOpt?.endsWith('.r3f.tsx')
+						? 'r3f'
+						: outOpt?.endsWith('.svelte')
+							? 'svelte'
+							: outOpt?.endsWith('.tsx') || outOpt?.endsWith('.jsx')
+								? 'react'
+								: 'html')) as 'html' | 'svelte' | 'react' | 'r3f' | 'threlte';
 			const res = exportWebComponent(b, {
 				format: fmt,
 				interaction: (flags.get('interaction') ?? 'cursor-follow') as any,
@@ -518,8 +527,34 @@ async function main() {
 				clip: flags.get('clip'),
 				background: flags.get('background')
 			});
-			writeFileSync(outOpt, res.code, 'utf8');
-			console.log(`wrote ${outOpt} (${fmt.toUpperCase()} 3D hero component · ${(res.code.length / 1024).toFixed(1)} KB)`);
+			const dst = outOpt ?? res.filename;
+			writeFileSync(dst, res.code, 'utf8');
+			console.log(`wrote ${dst} (${fmt.toUpperCase()} 3D hero component · ${(res.code.length / 1024).toFixed(1)} KB)`);
+			return;
+		}
+		case 'prefab': {
+			const { exportPrefab } = await import('./export/prefab.js');
+			const { mkdirSync } = await import('node:fs');
+			const { join } = await import('node:path');
+			if (!pos[0]) die('usage: clayform prefab <scene|template> [-o dir] [--engine godot|unity] [--kind character|prop|vehicle] [--skeleton humanoid|mixamo|unreal]');
+			const scene = loadSceneSoft(pos[0]);
+			const b = await simplifyBuild(await buildSceneAsync(scene), flags.has('triangles') ? { triangles: Number(flags.get('triangles')) } : {});
+			const engine = (flags.get('engine') ?? 'godot') as 'godot' | 'unity';
+			const res = exportPrefab(b, {
+				engine,
+				kind: flags.get('kind') as any,
+				slug: flags.get('slug') ?? stem(pos[0]),
+				godotResDir: flags.get('res-dir'),
+				skeleton: flags.get('skeleton') as any
+			});
+			const dir = flags.get('out') ?? `${res.slug}-prefab`;
+			mkdirSync(dir, { recursive: true });
+			for (const f of res.files) {
+				const dst = join(dir, f.filename);
+				if (typeof f.content === 'string') writeFileSync(dst, f.content, 'utf8');
+				else writeFileSync(dst, f.content);
+			}
+			console.log(`wrote ${engine.toUpperCase()} ${res.kind} prefab (${res.files.map((f) => f.filename).join(', ')}) → ${dir}`);
 			return;
 		}
 		case 'spritesheet': {
@@ -612,10 +647,11 @@ async function main() {
                                         MCP over streamable HTTP, a sandboxed workspace per session
   clayform init-agent [--target cursor|claude|agents-md|mcp-json|all] [--stack godot|unity|unreal|sveltekit|nextjs|threejs]
   clayform templates                    list templates
-  clayform macros                       list parametric macro builders (building, vehicle, foliage, weapon, modular_wall)
+  clayform macros                       list parametric macro builders (building, vehicle, foliage, weapon, modular_wall, biome_tile, ui_3d_icon)
   clayform new <template> [-o file]     write a template as a .clay.json
   clayform svg <icon.svg> [-o out.clay.json|out.glb] [--size 0.5] [--depth 0.08]   convert 2D SVG icon/logo to 3D
-  clayform web <scene|template> [-o Hero.svelte|Hero.tsx|hero.html] [--interaction cursor-follow|scroll-rotate|hover-bounce|exploded]
+  clayform web <scene|template> [-o Hero.svelte|Hero.tsx|Hero.r3f.tsx|Hero.threlte.svelte|hero.html] [--interaction cursor-follow|scroll-rotate|hover-bounce|exploded]
+  clayform prefab <scene|template> [-o dir] [--engine godot|unity] [--kind character|prop|vehicle]   playable .tscn + .gd / C# controller
   clayform spritesheet <scene|template> [-o dir] [--directions 8] [--tile 64] [--pixel-art]   2.5D sprites + normal map + Godot .tres
   clayform fracture <scene|template> [-o dir] [--chunks 6] [--engine godot|unity|unreal]      intact/damaged/destroyed Voronoi chunks
   clayform autorig <mesh.glb|.obj> [-o rigged.glb] [--archetype biped|quadruped|vehicle] [--skeleton humanoid|mixamo|unreal]

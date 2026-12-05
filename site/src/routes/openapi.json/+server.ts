@@ -9,7 +9,7 @@ export const GET = () => {
 			title: `${SITE_NAME} Agent & Web 3D API`,
 			version: VERSION,
 			description:
-				'Stateless REST and MCP JSON-RPC 2.0 endpoint for Clayform: list 47 verified 3D templates, expand parametric macros, convert 2D SVGs to 3D scenes, validate/critique clayform/1 JSON scenes, and generate Svelte/React/HTML 3D hero components.',
+				'Stateless REST and MCP JSON-RPC 2.0 endpoint for Clayform: list 47 verified 3D templates, expand 7 parametric macros (building, vehicle, foliage, weapon, modular_wall, biome_tile, ui_3d_icon), convert 2D SVGs to 3D scenes, validate/critique clayform/1 JSON scenes, export playable Godot 4 (.tscn + .gd) / Unity (Controller.cs) prefabs, and generate Svelte 5, Threlte, React, React Three Fiber, or HTML 3D hero components.',
 			license: {
 				name: 'Apache-2.0',
 				url: 'https://www.apache.org/licenses/LICENSE-2.0'

@@ -43,9 +43,9 @@ export const Op = z.discriminatedUnion('op', [
 	}),
 	z.strictObject({
 		op: z.literal('add_macro'),
-		kind: z.enum(['building', 'vehicle', 'foliage', 'weapon', 'modular_wall']).describe('parametric macro builder'),
+		kind: z.enum(['building', 'vehicle', 'foliage', 'weapon', 'modular_wall', 'biome_tile', 'ui_3d_icon']).describe('parametric macro builder'),
 		id: PartId.describe('prefix id for generated parts'),
-		params: z.record(z.string(), z.unknown()).optional().describe('macro-specific parameters (floors, roof, axles, species, style, etc.)'),
+		params: z.record(z.string(), z.unknown()).optional().describe('macro-specific parameters (floors, roof, axles, species, style, theme, glyph, etc.)'),
 		attach: Anchor.optional(),
 		position: z.tuple([z.number(), z.number(), z.number()]).optional(),
 		after: z.string().optional()

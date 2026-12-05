@@ -1,7 +1,7 @@
 {
   "name": "@s1444/clayform",
-  "version": "0.16.0",
-  "description": "An agent-native 3D workshop: AI agents model, sculpt, rig, animate and bake effects through a semantic scene document, a headless renderer they can look through, and critics that measure what they cannot see. No Blender required.",
+  "version": "0.17.0",
+  "description": "Agent-native 3D workshop & browser SDK: AI agents and web/game devs model, sculpt, rig, extrude SVGs, bake 2.5D sprite sheets, and export glTF, Godot/Unity prefabs, Svelte, React, R3F & Threlte 3D components. Zero GPU or server cost.",
   "license": "Apache-2.0",
   "author": "Sezgin Kipel <sezginkipel@gmail.com>",
   "type": "module",
@@ -47,11 +47,29 @@
     "sdf",
     "ai-agents",
     "gltf",
+    "glb",
+    "threejs",
+    "svelte",
+    "sveltekit",
+    "threlte",
+    "react",
+    "nextjs",
+    "react-three-fiber",
+    "r3f",
+    "web-components",
+    "svg-to-3d",
+    "godot",
+    "unity",
+    "unreal",
+    "gamedev",
+    "spritesheet",
+    "normal-map",
+    "pixel-art",
+    "voronoi",
+    "autorig",
     "procedural",
-    "sculpting",
     "animation",
-    "vfx",
-    "game-assets"
+    "vfx"
   ],
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.1",
@@ -70,7 +88,7 @@
     "type": "git",
     "url": "git+https://github.com/sezginkipel/clayform.git"
   },
-  "homepage": "https://github.com/sezginkipel/clayform#readme",
+  "homepage": "https://clayform.sadelabs.site",
   "bugs": {
     "url": "https://github.com/sezginkipel/clayform/issues"
   }

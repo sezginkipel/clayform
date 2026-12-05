@@ -177,13 +177,14 @@ export const pageBySlug = new Map(pages.map((p) => [p.slug, p]));
 const GROUPS: { name: string; slugs: string[] }[] = [
 	{ name: 'Start', slugs: ['', 'getting-started', 'concepts', 'mcp-tools'] },
 	{ name: 'Build', slugs: ['critics', 'matching-a-reference', 'layouts', 'animation', 'effects', 'export'] },
-	{ name: 'Engines', slugs: ['godot', 'unity', 'unreal'] },
+	{ name: 'Engines & Web', slugs: ['web', 'godot', 'unity', 'unreal'] },
 	{ name: 'Reference', slugs: ['reference', 'templates', 'parts', 'cli-and-library', 'format', 'showcase'] },
 	{ name: 'Inside', slugs: ['architecture', 'faq'] }
 ];
 
 const SHORT_TITLES: Record<string, string> = {
 	'': 'Overview',
+	web: 'Web, React & Svelte',
 	godot: 'Godot 4',
 	unity: 'Unity',
 	unreal: 'Unreal Engine 5'

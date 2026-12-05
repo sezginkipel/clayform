@@ -31,6 +31,7 @@ export { extractFixes } from './critic/critics.js';
 export { svgToParts, parseSvgContours, parsePathD, type SvgTo3DOptions } from './svg.js';
 export { expandMacro, MACROS, type MacroKind, type MacroDescriptor, type MacroExpansion } from './macros.js';
 export { exportWebComponent, type WebExportFormat, type WebInteractionPreset, type WebExportOptions, type WebExportResult } from './export/web.js';
+export { exportPrefab, type PrefabEngine, type PrefabKind, type PrefabExportOptions, type PrefabExportResult, type PrefabFile } from './export/prefab.js';
 export { bakeSpriteSheet, type SpriteSheetOptions, type SpriteSheetResult, type SpriteDirections, type SpriteFrameMeta } from './export/spritesheet.js';
 export { damagedScene, fractureBuild, generateDamageStates, type DamageOptions, type DamageStatesResult } from './fracture.js';
 export { rigImportedMesh, type AutoRigOptions, type AutoRigArchetype } from './anim/autorig-mesh.js';

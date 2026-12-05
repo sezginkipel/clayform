@@ -17,6 +17,7 @@ export { humanoidSkeleton, boneName, REQUIRED_BONES, type Bone, type SkeletonNam
 export { rigImportedMesh, type AutoRigOptions, type AutoRigArchetype } from './anim/autorig-mesh.js';
 export { exportGlb, exportObj, type GlbOptions, type GlbResult } from './export/gltf.js';
 export { exportWebComponent, type WebExportFormat, type WebInteractionPreset, type WebExportOptions, type WebExportResult } from './export/web.js';
+export { exportPrefab, type PrefabEngine, type PrefabKind, type PrefabExportOptions, type PrefabExportResult, type PrefabFile } from './export/prefab.js';
 export { bakeSpriteSheet, type SpriteSheetOptions, type SpriteSheetResult, type SpriteDirections, type SpriteFrameMeta } from './export/spritesheet.js';
 export { bakeAtlas, flatten, outlineMesh, toonColors, type Atlas, type AtlasMesh, type AtlasSource, type Shading } from './export/texture.js';
 export { validateEngineGlb, type EngineValidation } from './export/validate-engine.js';

@@ -5,6 +5,7 @@ import {
 	critique,
 	emptyScene,
 	expandMacro,
+	exportPrefab,
 	exportWebComponent,
 	extractFixes,
 	getTemplate,
@@ -15,6 +16,8 @@ import {
 	TEMPLATES,
 	VERSION,
 	type MacroKind,
+	type PrefabEngine,
+	type PrefabKind,
 	type WebExportFormat,
 	type WebInteractionPreset
 } from '../../../../../src/browser.js';
@@ -37,7 +40,7 @@ const MCP_TOOLS = [
 	},
 	{
 		name: 'list_macros',
-		description: 'List parametric 3D macro builders (building, vehicle, foliage, weapon, modular_wall).',
+		description: 'List parametric 3D macro builders (building, vehicle, foliage, weapon, modular_wall, biome_tile, ui_3d_icon).',
 		inputSchema: { type: 'object', properties: {} }
 	},
 	{
@@ -47,7 +50,10 @@ const MCP_TOOLS = [
 			type: 'object',
 			required: ['kind'],
 			properties: {
-				kind: { type: 'string', enum: ['building', 'vehicle', 'foliage', 'weapon', 'modular_wall'] },
+				kind: {
+					type: 'string',
+					enum: ['building', 'vehicle', 'foliage', 'weapon', 'modular_wall', 'biome_tile', 'ui_3d_icon']
+				},
 				id: { type: 'string' },
 				params: { type: 'object' }
 			}
@@ -82,14 +88,29 @@ const MCP_TOOLS = [
 	},
 	{
 		name: 'export_web',
-		description: 'Generate a single-file Svelte 5 (.svelte), React (.tsx), or Custom Element (.html) interactive 3D hero component.',
+		description:
+			'Generate a single-file Svelte 5 (.svelte), React (.tsx), React Three Fiber (.r3f.tsx), Threlte (.threlte.svelte), or Custom Element (.html) interactive 3D hero component.',
 		inputSchema: {
 			type: 'object',
 			properties: {
 				template: { type: 'string' },
 				scene: { type: 'object' },
-				format: { type: 'string', enum: ['svelte', 'react', 'html'] },
+				format: { type: 'string', enum: ['svelte', 'react', 'r3f', 'threlte', 'html'] },
 				interaction: { type: 'string', enum: ['cursor-follow', 'scroll-rotate', 'hover-bounce', 'exploded', 'orbit'] }
+			}
+		}
+	},
+	{
+		name: 'export_prefab',
+		description:
+			'Generate a ready-to-play Godot 4 (.tscn + .gd) or Unity (Controller.cs) prefab script calibrated to Clayform walk speed.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				template: { type: 'string' },
+				scene: { type: 'object' },
+				engine: { type: 'string', enum: ['godot', 'unity'] },
+				kind: { type: 'string', enum: ['character', 'prop', 'vehicle'] }
 			}
 		}
 	}
@@ -180,6 +201,36 @@ function executeAction(name: string, args: Record<string, any> = {}): Record<str
 				interaction: (args.interaction as WebInteractionPreset) ?? 'cursor-follow'
 			});
 			return { format: out.format, filename: out.filename, bytes: out.code.length, code: out.code };
+		}
+		case 'export_prefab': {
+			let targetScene;
+			if (typeof args.template === 'string') {
+				const tpl = getTemplate(args.template);
+				if (!tpl) throw new Error(`Unknown template "${args.template}"`);
+				targetScene = tpl.scene;
+			} else if (args.scene) {
+				const parsed = parseScene(args.scene);
+				if (!parsed.ok) throw new Error(parsed.error);
+				targetScene = parsed.scene;
+			} else {
+				targetScene = getTemplate('knight')!.scene;
+			}
+			const built = buildScene(targetScene, { resolution: 44 });
+			const out = exportPrefab(built, {
+				engine: (args.engine as PrefabEngine) ?? 'godot',
+				kind: args.kind as PrefabKind | undefined
+			});
+			return {
+				engine: out.engine,
+				kind: out.kind,
+				slug: out.slug,
+				walkSpeed: out.walkSpeed,
+				sockets: out.sockets,
+				clips: out.clips,
+				scripts: out.files
+					.filter((f) => typeof f.content === 'string')
+					.map((f) => ({ filename: f.filename, content: f.content }))
+			};
 		}
 		default:
 			throw new Error(`Unknown action/tool "${name}". Available: ${MCP_TOOLS.map((t) => t.name).join(', ')}`);

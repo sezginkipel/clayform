@@ -10,7 +10,7 @@
 import type { Build } from '../core/build.js';
 import { exportGlb, type GlbOptions } from './gltf.js';
 
-export type WebExportFormat = 'html' | 'svelte' | 'react';
+export type WebExportFormat = 'html' | 'svelte' | 'react' | 'r3f' | 'threlte';
 export type WebInteractionPreset = 'orbit' | 'cursor-follow' | 'scroll-rotate' | 'hover-bounce' | 'exploded';
 
 export interface WebExportOptions {
@@ -293,6 +293,206 @@ export function ${pascal}({
 export default ${pascal};
 `;
 		return { format: 'react', filename: `${pascal}.tsx`, code, glbBytes };
+	}
+
+	if (opts.format === 'r3f') {
+		const code = `'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { useFrame, type ThreeElements } from '@react-three/fiber';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+export type ${pascal}R3FProps = ThreeElements['group'] & {
+	src?: string;
+	clip?: string;
+	interaction?: ${JSON.stringify(interaction)} | 'orbit' | 'cursor-follow' | 'scroll-rotate' | 'hover-bounce' | 'exploded';
+	autoRotate?: number;
+};
+
+const DEFAULT_MODEL_SRC = ${JSON.stringify(dataUri)};
+
+/**
+ * Mounts inside an existing \`@react-three/fiber\` \`<Canvas>\` scene graph.
+ */
+export function ${pascal}({
+	src = DEFAULT_MODEL_SRC,
+	clip = ${JSON.stringify(clip)},
+	interaction = ${JSON.stringify(interaction)},
+	autoRotate = ${autoRotate},
+	children,
+	...groupProps
+}: ${pascal}R3FProps) {
+	const pivotRef = useRef<THREE.Group | null>(null);
+	const mixerRef = useRef<THREE.AnimationMixer | null>(null);
+	const [sceneRoot, setSceneRoot] = useState<THREE.Group | null>(null);
+	const [hovered, setHovered] = useState(false);
+	const bounceRef = useRef(0);
+
+	useEffect(() => {
+		let cancelled = false;
+		const loader = new GLTFLoader();
+		loader.load(src, (gltf) => {
+			if (cancelled) return;
+			const root = gltf.scene;
+			const box = new THREE.Box3().setFromObject(root);
+			root.position.sub(box.getCenter(new THREE.Vector3()));
+			setSceneRoot(root);
+
+			const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+			if (gltf.animations?.length && !reduced) {
+				const mixer = new THREE.AnimationMixer(root);
+				const chosen = gltf.animations.find((a) => a.name === clip) || gltf.animations[0];
+				mixer.clipAction(chosen).play();
+				mixerRef.current = mixer;
+			}
+		});
+		return () => {
+			cancelled = true;
+			mixerRef.current?.stopAllAction();
+			mixerRef.current = null;
+		};
+	}, [src, clip]);
+
+	useFrame((state, delta) => {
+		const pivot = pivotRef.current;
+		if (!pivot) return;
+		const dt = Math.min(0.05, delta);
+		mixerRef.current?.update(dt);
+
+		const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		if (reduced) return;
+
+		if (interaction === 'cursor-follow') {
+			pivot.rotation.y += (state.pointer.x * 0.55 - pivot.rotation.y) * 0.08;
+			pivot.rotation.x += (-state.pointer.y * 0.28 - pivot.rotation.x) * 0.08;
+		} else if (interaction === 'scroll-rotate' && typeof window !== 'undefined') {
+			const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+			pivot.rotation.y = (window.scrollY / maxScroll) * Math.PI * 2;
+		} else if (interaction === 'hover-bounce') {
+			pivot.rotation.y += dt * autoRotate;
+			bounceRef.current = hovered ? bounceRef.current + dt * 7 : bounceRef.current * 0.9;
+			pivot.position.y = hovered ? Math.abs(Math.sin(bounceRef.current)) * 0.08 : pivot.position.y * 0.88;
+		} else {
+			pivot.rotation.y += dt * autoRotate;
+		}
+	});
+
+	return (
+		<group
+			{...groupProps}
+			data-clayform-model=${JSON.stringify(build.compiled.scene.name)}
+			onPointerOver={() => setHovered(true)}
+			onPointerOut={() => setHovered(false)}
+		>
+			<group ref={pivotRef}>
+				{sceneRoot && <primitive object={sceneRoot} />}
+				{children}
+			</group>
+		</group>
+	);
+}
+
+export default ${pascal};
+`;
+		return { format: 'r3f', filename: `${pascal}.r3f.tsx`, code, glbBytes };
+	}
+
+	if (opts.format === 'threlte') {
+		const code = `<script lang="ts">
+	import { onMount } from 'svelte';
+	import * as THREE from 'three';
+	import { T, useTask } from '@threlte/core';
+	import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+	let {
+		src = ${JSON.stringify(dataUri)},
+		clip = ${JSON.stringify(clip)},
+		interaction = ${JSON.stringify(interaction)},
+		autoRotate = ${autoRotate},
+		position = [0, 0, 0] as [number, number, number],
+		rotation = [0, 0, 0] as [number, number, number],
+		scale = 1 as number | [number, number, number],
+		children
+	} = $props();
+
+	let pivot = $state<THREE.Group | undefined>();
+	let sceneRoot = $state<THREE.Group | undefined>();
+	let mixer: THREE.AnimationMixer | null = null;
+	let pointerX = 0;
+	let pointerY = 0;
+	let hovered = false;
+	let bouncePhase = 0;
+
+	onMount(() => {
+		const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const onMove = (e: PointerEvent) => {
+			pointerX = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+			pointerY = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+		};
+		window.addEventListener('pointermove', onMove, { passive: true });
+
+		const loader = new GLTFLoader();
+		loader.load(src, (gltf) => {
+			const root = gltf.scene;
+			const box = new THREE.Box3().setFromObject(root);
+			root.position.sub(box.getCenter(new THREE.Vector3()));
+			sceneRoot = root;
+
+			if (gltf.animations?.length && !reduced) {
+				mixer = new THREE.AnimationMixer(root);
+				const chosen = gltf.animations.find((a) => a.name === clip) || gltf.animations[0];
+				mixer.clipAction(chosen).play();
+			}
+		});
+
+		return () => {
+			window.removeEventListener('pointermove', onMove);
+			mixer?.stopAllAction();
+			mixer = null;
+		};
+	});
+
+	useTask((delta) => {
+		if (!pivot) return;
+		const dt = Math.min(0.05, delta);
+		mixer?.update(dt);
+
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+		if (interaction === 'cursor-follow') {
+			pivot.rotation.y += (pointerX * 0.55 - pivot.rotation.y) * 0.08;
+			pivot.rotation.x += (pointerY * 0.28 - pivot.rotation.x) * 0.08;
+		} else if (interaction === 'scroll-rotate') {
+			const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+			pivot.rotation.y = (window.scrollY / maxScroll) * Math.PI * 2;
+		} else if (interaction === 'hover-bounce') {
+			pivot.rotation.y += dt * autoRotate;
+			bouncePhase = hovered ? bouncePhase + dt * 7 : bouncePhase * 0.9;
+			pivot.position.y = hovered ? Math.abs(Math.sin(bouncePhase)) * 0.08 : pivot.position.y * 0.88;
+		} else {
+			pivot.rotation.y += dt * autoRotate;
+		}
+	});
+</script>
+
+<!-- Mounts inside an existing @threlte/core <Canvas> -->
+<T.Group
+	{position}
+	{rotation}
+	{scale}
+	onpointerenter={() => { hovered = true; }}
+	onpointerleave={() => { hovered = false; }}
+>
+	<T.Group bind:ref={pivot}>
+		{#if sceneRoot}
+			<T is={sceneRoot} />
+		{/if}
+		{@render children?.()}
+	</T.Group>
+</T.Group>
+`;
+		return { format: 'threlte', filename: `${pascal}.threlte.svelte`, code, glbBytes };
 	}
 
 	// Standalone <clayform-model> Custom Element HTML snippet

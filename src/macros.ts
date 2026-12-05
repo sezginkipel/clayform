@@ -9,7 +9,7 @@
 
 import type { Anchor, Part } from './core/schema.js';
 
-export type MacroKind = 'building' | 'vehicle' | 'foliage' | 'weapon' | 'modular_wall';
+export type MacroKind = 'building' | 'vehicle' | 'foliage' | 'weapon' | 'modular_wall' | 'biome_tile' | 'ui_3d_icon';
 
 export interface MacroDescriptor {
 	kind: MacroKind;
@@ -70,6 +70,26 @@ export const MACROS: MacroDescriptor[] = [
 			doorway: 'boolean (default false)',
 			battlements: 'boolean (default true)'
 		}
+	},
+	{
+		kind: 'biome_tile',
+		summary: 'Tileable 3D world terrain chunk (forest, desert, snow, volcanic) with scattered rocks, trees/crystals, and spawn socket',
+		params: {
+			theme: '"forest" | "desert" | "snow" | "volcanic" (default "forest")',
+			size: 'tile width/depth in meters (default 4.0)',
+			height: 'hill relief in meters (default 0.45)',
+			props: 'scattered prop count 2..16 (default 5)',
+			seed: 'integer seed (default 7)'
+		}
+	},
+	{
+		kind: 'ui_3d_icon',
+		summary: 'Modern rounded squircle 3D SaaS landing-page hero icon (lightning, shield, spark, analytics, card) ready for web export',
+		params: {
+			glyph: '"lightning" | "shield" | "spark" | "analytics" | "card" (default "lightning")',
+			size: 'tile width/height in meters (default 0.72)',
+			accent: 'hex color for the 3D foreground glyph (default "#2563eb")'
+		}
 	}
 ];
 
@@ -101,6 +121,10 @@ export function expandMacro(
 			return buildWeapon(baseId, params, opts);
 		case 'modular_wall':
 			return buildModularWall(baseId, params, opts);
+		case 'biome_tile':
+			return buildBiomeTile(baseId, params, opts);
+		case 'ui_3d_icon':
+			return buildUi3dIcon(baseId, params, opts);
 		default:
 			throw new Error(`unknown macro "${String(kind)}" (expected one of: ${MACROS.map((m) => m.kind).join(', ')})`);
 	}
@@ -611,3 +635,234 @@ function buildModularWall(
 
 	return { parts, palette };
 }
+
+function buildBiomeTile(
+	id: string,
+	p: Record<string, unknown>,
+	opts: { attach?: Anchor; position?: [number, number, number] }
+): MacroExpansion {
+	const theme = str(p.theme, ['forest', 'desert', 'snow', 'volcanic'] as const, 'forest');
+	const tileSize = clamp(num(p.size, 4.0), 1.5, 16.0);
+	const height = clamp(num(p.height, 0.45), 0.1, 2.5);
+	const propCount = clamp(Math.round(num(p.props, 5)), 2, 16);
+	const seed = Math.round(num(p.seed, 7));
+
+	const themes = {
+		forest: { ground: '#5f8f44', prop: '#235e3a', rock: '#918d86', accent: '#d97706' },
+		desert: { ground: '#d8b06a', prop: '#3c7a42', rock: '#8c6548', accent: '#f59e0b' },
+		snow: { ground: '#eef4fa', prop: '#285948', rock: '#64748b', accent: '#38bdf8' },
+		volcanic: { ground: '#343238', prop: '#991b1b', rock: '#71717a', accent: '#f97316' }
+	} as const;
+	const colors = themes[theme];
+
+	const palette: Record<string, string> = {
+		[`${id}_ground`]: colors.ground,
+		[`${id}_prop`]: colors.prop,
+		[`${id}_rock`]: colors.rock,
+		[`${id}_accent`]: colors.accent
+	};
+
+	const groundId = `${id}_terrain`;
+	const parts: Part[] = [
+		{
+			id: groundId,
+			role: 'body',
+			shape: {
+				type: 'terrain',
+				size: [tileSize, tileSize],
+				height,
+				roughness: theme === 'volcanic' ? 0.65 : theme === 'desert' ? 0.25 : 0.42,
+				seed
+			},
+			...rootPlacement(0, opts),
+			socket: 'spawn',
+			material: { color: `${id}_ground`, roughness: theme === 'snow' ? 0.78 : 0.94 }
+		}
+	];
+
+	if (theme === 'desert') {
+		parts.push({
+			id: `${id}_cactus`,
+			shape: { type: 'capsule', length: 0.56, radius: 0.085 },
+			material: { color: `${id}_prop`, roughness: 0.85 },
+			scatter: { on: groundId, count: propCount, minGap: 0.48, scale: [0.75, 1.3], align: false, embed: 0.25, seed: seed + 3 }
+		});
+	} else if (theme === 'volcanic') {
+		parts.push({
+			id: `${id}_crystal`,
+			shape: { type: 'cone', height: 0.52, radius: 0.13, sides: 6 },
+			material: { color: `${id}_accent`, roughness: 0.28, emissive: `${id}_accent`, emissiveStrength: 1.4 },
+			scatter: { on: groundId, count: propCount, minGap: 0.45, scale: [0.7, 1.35], align: true, embed: 0.25, seed: seed + 3 }
+		});
+	} else {
+		parts.push({
+			id: `${id}_tree`,
+			shape: { type: 'cone', height: 0.62, radius: 0.2, sides: 7 },
+			material: { color: `${id}_prop`, roughness: 0.86 },
+			scatter: { on: groundId, count: propCount, minGap: 0.48, scale: [0.75, 1.35], align: false, embed: 0.2, seed: seed + 3 }
+		});
+	}
+
+	parts.push({
+		id: `${id}_rock`,
+		shape: { type: 'ellipsoid', radii: [0.13, 0.08, 0.11] },
+		detail: { amount: 0.006, scale: 0.03 },
+		material: { color: `${id}_rock`, roughness: 0.92 },
+		scatter: { on: groundId, count: Math.max(2, propCount - 1), minGap: 0.35, scale: [0.65, 1.4], seed: seed + 11 }
+	});
+
+	return { parts, palette };
+}
+
+function squircleOutline(half: number, cornerRadius: number, cornerSteps = 5): [number, number][] {
+	const r = Math.min(cornerRadius, half * 0.48);
+	const c = half - r;
+	const corners: [number, number, number][] = [
+		[c, c, 0],
+		[-c, c, Math.PI * 0.5],
+		[-c, -c, Math.PI],
+		[c, -c, Math.PI * 1.5]
+	];
+	const pts: [number, number][] = [];
+	for (const [cx, cy, a0] of corners) {
+		for (let i = 0; i <= cornerSteps; i++) {
+			const a = a0 + (i / cornerSteps) * (Math.PI * 0.5);
+			pts.push([+(cx + Math.cos(a) * r).toFixed(4), +(cy + Math.sin(a) * r).toFixed(4)]);
+		}
+	}
+	return pts;
+}
+
+function buildUi3dIcon(
+	id: string,
+	p: Record<string, unknown>,
+	opts: { attach?: Anchor; position?: [number, number, number] }
+): MacroExpansion {
+	const glyph = str(p.glyph, ['lightning', 'shield', 'spark', 'analytics', 'card'] as const, 'lightning');
+	const size = clamp(num(p.size, 0.72), 0.3, 2.0);
+	const accentHex = typeof p.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.accent) ? p.accent : '#2563eb';
+
+	const palette: Record<string, string> = {
+		[`${id}_tile`]: '#f8fafc',
+		[`${id}_rim`]: '#334155',
+		[`${id}_accent`]: accentHex,
+		[`${id}_gold`]: '#f59e0b'
+	};
+
+	const half = +(size * 0.5).toFixed(4);
+	const depth = +(size * 0.22).toFixed(4);
+	const tileId = `${id}_tile`;
+
+	const parts: Part[] = [
+		{
+			id: tileId,
+			role: 'body',
+			shape: {
+				type: 'extrude',
+				outline: squircleOutline(half, size * 0.22),
+				depth,
+				bevel: +(depth * 0.14).toFixed(4),
+				rounding: +(depth * 0.08).toFixed(4)
+			},
+			...rootPlacement(half, opts),
+			separate: true,
+			material: { color: `${id}_tile`, roughness: 0.28, metalness: 0.05 }
+		},
+		{
+			id: `${id}_backing`,
+			shape: {
+				type: 'extrude',
+				outline: squircleOutline(+(half * 0.86).toFixed(4), size * 0.18),
+				depth: +(depth * 0.22).toFixed(4),
+				rounding: 0.008
+			},
+			attach: { to: tileId, side: 'back', embed: 0.35 },
+			separate: true,
+			material: { color: `${id}_rim`, roughness: 0.45, metalness: 0.2 }
+		}
+	];
+
+	const gDepth = +(depth * 0.42).toFixed(4);
+	const s = size * 0.3;
+
+	if (glyph === 'lightning') {
+		const bolt: [number, number][] = [
+			[+(0.12 * s).toFixed(4), +(0.95 * s).toFixed(4)],
+			[+(-0.62 * s).toFixed(4), +(-0.05 * s).toFixed(4)],
+			[+(-0.08 * s).toFixed(4), +(-0.05 * s).toFixed(4)],
+			[+(-0.22 * s).toFixed(4), +(-0.95 * s).toFixed(4)],
+			[+(0.62 * s).toFixed(4), +(0.08 * s).toFixed(4)],
+			[+(0.08 * s).toFixed(4), +(0.08 * s).toFixed(4)]
+		];
+		parts.push({
+			id: `${id}_bolt`,
+			shape: { type: 'extrude', outline: bolt, depth: gDepth, bevel: +(gDepth * 0.16).toFixed(4), rounding: 0.006 },
+			attach: { to: tileId, side: 'front', embed: 0.18 },
+			separate: true,
+			material: { color: `${id}_accent`, roughness: 0.24, metalness: 0.12 }
+		});
+	} else if (glyph === 'shield') {
+		const sh: [number, number][] = [
+			[0, +(0.92 * s).toFixed(4)],
+			[+(-0.74 * s).toFixed(4), +(0.58 * s).toFixed(4)],
+			[+(-0.64 * s).toFixed(4), +(-0.22 * s).toFixed(4)],
+			[0, +(-0.92 * s).toFixed(4)],
+			[+(0.64 * s).toFixed(4), +(-0.22 * s).toFixed(4)],
+			[+(0.74 * s).toFixed(4), +(0.58 * s).toFixed(4)]
+		];
+		parts.push({
+			id: `${id}_crest`,
+			shape: { type: 'extrude', outline: sh, depth: gDepth, bevel: +(gDepth * 0.18).toFixed(4), rounding: 0.008 },
+			attach: { to: tileId, side: 'front', embed: 0.18 },
+			separate: true,
+			material: { color: `${id}_accent`, roughness: 0.26, metalness: 0.15 }
+		});
+	} else if (glyph === 'spark') {
+		const star: [number, number][] = [];
+		for (let i = 0; i < 8; i++) {
+			const a = (i * Math.PI) / 4;
+			const r = i % 2 === 0 ? 0.92 * s : 0.34 * s;
+			star.push([+(Math.cos(a) * r).toFixed(4), +(Math.sin(a) * r).toFixed(4)]);
+		}
+		parts.push({
+			id: `${id}_star`,
+			shape: { type: 'extrude', outline: star, depth: gDepth, bevel: +(gDepth * 0.16).toFixed(4), rounding: 0.006 },
+			attach: { to: tileId, side: 'front', embed: 0.18 },
+			separate: true,
+			material: { color: `${id}_gold`, roughness: 0.22, metalness: 0.22 }
+		});
+	} else if (glyph === 'analytics') {
+		const barW = +(0.34 * s).toFixed(4);
+		const heights = [0.65, 1.05, 1.48];
+		const offsets = [-0.46, 0, 0.46];
+		for (let i = 0; i < 3; i++) {
+			const bh = +(heights[i] * s).toFixed(4);
+			parts.push({
+				id: `${id}_bar_${i + 1}`,
+				shape: { type: 'box', size: [barW, bh, gDepth], rounding: +(barW * 0.22).toFixed(4) },
+				attach: { to: tileId, side: 'front', offset: [offsets[i], +((heights[i] - 1.05) * 0.28).toFixed(4)], embed: 0.18 },
+				separate: true,
+				material: { color: i === 2 ? `${id}_gold` : `${id}_accent`, roughness: 0.25, metalness: 0.1 }
+			});
+		}
+	} else {
+		// 'card' SaaS payment/dashboard badge
+		parts.push({
+			id: `${id}_card_body`,
+			shape: { type: 'box', size: [+(1.45 * s).toFixed(4), +(0.98 * s).toFixed(4), gDepth], rounding: +(0.14 * s).toFixed(4) },
+			attach: { to: tileId, side: 'front', embed: 0.18 },
+			separate: true,
+			material: { color: `${id}_accent`, roughness: 0.26, metalness: 0.12 }
+		});
+		parts.push({
+			id: `${id}_card_chip`,
+			shape: { type: 'box', size: [+(0.34 * s).toFixed(4), +(0.24 * s).toFixed(4), +(gDepth * 0.5).toFixed(4)], rounding: 0.006 },
+			attach: { to: `${id}_card_body`, side: 'front', offset: [-0.45, 0.22], embed: 0.25 },
+			separate: true,
+			material: { color: `${id}_gold`, roughness: 0.22, metalness: 0.55 }
+		});
+	}
+
+	return { parts, palette };
+}
+

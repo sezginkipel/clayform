@@ -296,12 +296,12 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 	}, () => t.listMacros());
 
 	server.registerTool('export_web', {
-		title: 'Export interactive Web / Svelte / React 3D hero component',
+		title: 'Export interactive Web / Svelte / React / R3F / Threlte 3D hero component',
 		description:
-			'Export a scene as a drop-in HTML Web Component (<clayform-model>), Svelte 5 (.svelte), or React/Next.js (.tsx) component with built-in interactive presets (cursor-follow, scroll-rotate, hover-bounce, exploded, orbit), IntersectionObserver auto-pause, and prefers-reduced-motion compliance.',
+			'Export a scene as a drop-in HTML Web Component (<clayform-model>), Svelte 5 (.svelte), React/Next.js (.tsx), React Three Fiber (.r3f.tsx), or Threlte (.threlte.svelte) component with built-in interactive presets (cursor-follow, scroll-rotate, hover-bounce, exploded, orbit), IntersectionObserver auto-pause, and prefers-reduced-motion compliance.',
 		inputSchema: {
 			scene,
-			format: z.enum(['html', 'svelte', 'react']).optional().describe('html (default custom element) · svelte · react (.tsx)'),
+			format: z.enum(['html', 'svelte', 'react', 'r3f', 'threlte']).optional().describe('html (default custom element) · svelte · react (.tsx) · r3f (.r3f.tsx) · threlte (.threlte.svelte)'),
 			interaction: z.enum(['cursor-follow', 'scroll-rotate', 'hover-bounce', 'exploded', 'orbit']).optional(),
 			component_name: z.string().optional(),
 			clip: z.string().optional(),
@@ -363,6 +363,22 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 			path: z.string().optional()
 		}
 	}, (a) => t.rigImportedMeshTool(a));
+
+	server.registerTool('export_prefab', {
+		title: 'Export playable Godot 4 (.tscn + .gd) or Unity (.cs) prefab bundle',
+		description:
+			'Export a ready-to-play game prefab bundle: <slug>.glb plus Godot 4 <slug>.tscn (CharacterBody3D/RigidBody3D + CapsuleShape3D) and <slug>.gd controller calibrated to Clayform walk speed (zero foot sliding) + socket attachment helper, or Unity <Pascal>Controller.cs.',
+		inputSchema: {
+			scene,
+			engine: z.enum(['godot', 'unity']).optional().describe('godot (default: .glb + .tscn + .gd) · unity (.glb + Controller.cs)'),
+			kind: z.enum(['character', 'prop', 'vehicle']).optional().describe('auto-detected from clips and wheel roles when omitted'),
+			slug: z.string().optional(),
+			godot_res_dir: z.string().optional().describe('res:// directory path inside Godot (default "res://assets/clayform")'),
+			skeleton: z.enum(['parts', 'humanoid', 'mixamo', 'unreal']).optional(),
+			triangles: z.number().int().min(100).max(200_000).optional(),
+			dir: z.string().optional()
+		}
+	}, (a) => t.exportPrefabTool(a));
 
 	return { server, tools: t };
 }

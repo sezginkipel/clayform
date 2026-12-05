@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.17.0 — 2026-12-05
+
+Playable Godot 4 / Unity prefab bundles, React Three Fiber (`.r3f.tsx`) & Threlte (`.threlte.svelte`) scene components, `biome_tile` & `ui_3d_icon` parametric macros, live interactive hero cursor-tilt in `/play`, and full npm README visual rendering:
+
+- **Playable Game Engine Prefabs (`export_prefab` MCP tool, `exportPrefab`, & `clayform prefab`)**: bridges the last-mile gap between `.glb` and playable gameplay by generating `<slug>.glb` alongside a Godot 4 `<slug>.tscn` (`CharacterBody3D` / `RigidBody3D` + `CapsuleShape3D`) and `<slug>.gd` controller calibrated to Clayform's planted gait speed (`extras.speed`, zero foot sliding) with `attach_to_socket` helpers, or a Unity `<Pascal>Controller.cs` `MonoBehaviour`.
+- **React Three Fiber & Threlte Scene Graph Exporters (`export_web --format r3f|threlte`)**: extends `exportWebComponent` beyond standalone canvases so 3D models mount cleanly inside existing `@react-three/fiber` `<Canvas>` (`useFrame`) and `@threlte/core` `<Canvas>` (`T`, `useTask`) apps with `cursor-follow`, `scroll-rotate`, `hover-bounce`, and `orbit` presets.
+- **New Parametric Macros (`biome_tile` & `ui_3d_icon`)**: `biome_tile` builds `forest`, `desert`, `snow`, and `volcanic` terrain tiles with scattered props, rocks, and a `SOCKET_spawn` anchor; `ui_3d_icon` builds rounded squircle 3D SaaS landing-page badges (`lightning`, `shield`, `spark`, `analytics`, `card`) ready for web hero export.
+- **Interactive Studio & Edge Agent Upgrades (`/play` & `/api/agent`)**: added live `Cursor Tilt` preview in the Three.js viewport, 1-click Godot/Unity Prefab downloads, R3F/Threlte export options, `+ SaaS 3D Icon` / `+ Biome Tile` chips, and `export_prefab` on `/api/agent`.
+- **npm Package Documentation & Discoverability**: fixed relative image URLs in `README.md` to absolute GitHub raw URLs so all renders display on `npmjs.com`, updated imports to `@s1444/clayform` / `@s1444/clayform/browser`, added `docs/web.md`, and expanded npm keywords.
+
 ## 0.16.0 — 2026-12-05
 
 Browser SDK, Web Hero components, SVG-to-3D extrusion, 2.5D sprite + normal map baking, Voronoi fracture, parametric macros, static mesh auto-rigging, modular `gridSnap` critic, and `clayform init-agent`:

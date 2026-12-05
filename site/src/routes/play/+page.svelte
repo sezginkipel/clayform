@@ -11,6 +11,7 @@
 		critique,
 		emptyScene,
 		exportGlb,
+		exportPrefab,
 		exportWebComponent,
 		extractFixes,
 		fractureBuild,
@@ -18,6 +19,7 @@
 		type Build,
 		type Issue,
 		type MacroKind,
+		type PrefabEngine,
 		type Scene,
 		type WebExportFormat,
 		type WebInteractionPreset
@@ -39,13 +41,17 @@
 	let showSockets = $state(true);
 	let showBounds = $state(false);
 	let fracturedPreview = $state(false);
+	let liveHeroTilt = $state(false);
 
-	type DrawerTab = 'none' | 'web' | 'svg' | 'byok';
+	type DrawerTab = 'none' | 'web' | 'prefab' | 'svg' | 'byok';
 	let activeDrawer = $state<DrawerTab>('none');
 
 	// Web Hero Export options
 	let webFormat = $state<WebExportFormat>('svelte');
 	let webInteraction = $state<WebInteractionPreset>('cursor-follow');
+
+	// Game Engine Prefab options
+	let prefabEngine = $state<PrefabEngine>('godot');
 
 	// SVG-to-3D converter options
 	let svgInput = $state(
@@ -419,6 +425,23 @@
 		flashStatus(`Downloaded ${slug}.clay.json`);
 	}
 
+	function downloadPrefab() {
+		if (!currentScene) return;
+		const fullRes = Math.min(currentScene.settings?.resolution ?? 68, 88);
+		const b = buildScene(currentScene, { resolution: fullRes });
+		const res = exportPrefab(b, { engine: prefabEngine });
+		res.files.forEach((f, idx) => {
+			setTimeout(() => {
+				const bytes = typeof f.content === 'string' ? new TextEncoder().encode(f.content) : f.content;
+				const mime = f.filename.endsWith('.glb') ? 'model/gltf-binary' : 'text/plain;charset=utf-8';
+				downloadBytes(bytes, f.filename, mime);
+			}, idx * 180);
+		});
+		flashStatus(
+			`Exported ${prefabEngine.toUpperCase()} playable ${res.kind} prefab (${res.files.map((f) => f.filename).join(', ')})`
+		);
+	}
+
 	async function shareSceneUrl() {
 		try {
 			const encoded = btoa(encodeURIComponent(sceneJson));
@@ -709,6 +732,16 @@
 			selectTemplate('knight');
 		}
 
+		let pointerNX = 0;
+		let pointerNY = 0;
+		const onPointerMove = (e: PointerEvent) => {
+			if (!viewportEl) return;
+			const rect = viewportEl.getBoundingClientRect();
+			pointerNX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+			pointerNY = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
+		};
+		viewportEl.addEventListener('pointermove', onPointerMove, { passive: true });
+
 		let lastTime = performance.now();
 		renderer.setAnimationLoop((now: number) => {
 			if (!viewportVisible || document.hidden) {
@@ -719,6 +752,15 @@
 			lastTime = now;
 			if (mixer && !curOpts.paused) {
 				mixer.update(dt * curOpts.speed);
+			}
+			if (modelRoot) {
+				if (liveHeroTilt) {
+					modelRoot.rotation.y += (pointerNX * 0.55 - modelRoot.rotation.y) * 0.08;
+					modelRoot.rotation.x += (pointerNY * 0.25 - modelRoot.rotation.x) * 0.08;
+				} else {
+					modelRoot.rotation.y *= 0.85;
+					modelRoot.rotation.x *= 0.85;
+				}
 			}
 			controls.update();
 			renderer.render(scene3d, camera);
@@ -745,6 +787,7 @@
 		io?.observe(viewportEl);
 
 		return () => {
+			viewportEl?.removeEventListener('pointermove', onPointerMove);
 			window.removeEventListener('resize', onResize);
 			ro?.disconnect();
 			io?.disconnect();
@@ -753,9 +796,9 @@
 		};
 	});
 
-	const pageTitle = '3D Playground — Clayform real-time SDF, SVG-to-3D, Web Hero & glTF Studio';
+	const pageTitle = '3D Playground — Clayform real-time SDF, SVG-to-3D, Web Hero, R3F, Threlte & Game Prefab Studio';
 	const pageDesc =
-		'Zero-install browser 3D studio powered by @s1444/clayform/browser. Build real SDF meshes, convert 2D SVGs to 3D, expand parametric macros, bake 8-direction sprite sheets, and export glTF (.glb), Svelte, or React hero components.';
+		'Zero-install browser 3D studio powered by @s1444/clayform/browser. Build SDF meshes, convert 2D SVGs to 3D, expand 7 parametric macros, bake 8-direction sprite sheets, and export glTF (.glb), Godot (.tscn + .gd), Unity (.cs), Svelte, React, R3F, or Threlte components.';
 </script>
 
 <svelte:head>
@@ -774,7 +817,7 @@
 			<h1>Interactive 3D Studio</h1>
 			<p>
 				Powered live by <code>@s1444/clayform/browser</code>: real SDF meshing, procedural IK &amp; animations, SVG-to-3D extrusion,
-				8-direction sprite baking, Voronoi fracture, and 1-click <code>.glb</code> / Svelte / React export.
+				8-direction sprite baking, Voronoi fracture, Godot/Unity prefabs, and Svelte / React / R3F / Threlte export.
 			</p>
 		</div>
 		<div class="top-actions">
@@ -786,7 +829,16 @@
 				data-agent-action="toggle-web-export"
 				onclick={() => toggleDrawer('web')}
 			>
-				Web / React / Svelte
+				Web / R3F / Threlte
+			</button>
+			<button
+				type="button"
+				class="btn"
+				aria-pressed={activeDrawer === 'prefab'}
+				data-agent-action="toggle-prefab-export"
+				onclick={() => toggleDrawer('prefab')}
+			>
+				Godot / Unity Prefab
 			</button>
 			<button
 				type="button"
@@ -824,16 +876,19 @@
 				<span class="badge">Zero Runtime Server Cost · CWV Ready</span>
 			</div>
 			<p>
-				Generate a drop-in Svelte 5, React / Next.js (<code>'use client'</code>), or Custom Element HTML snippet with embedded
-				<code>.glb</code>, <code>IntersectionObserver</code> auto-pause, and <code>prefers-reduced-motion</code> support.
+				Generate a drop-in Svelte 5, Threlte, React / Next.js (<code>'use client'</code>), React Three Fiber, or Custom Element HTML
+				snippet with embedded <code>.glb</code>, <code>IntersectionObserver</code> auto-pause, and <code>prefers-reduced-motion</code>
+				support.
 			</p>
 			<div class="byok-grid">
 				<label>
 					<span>Target Framework</span>
 					<select bind:value={webFormat}>
-						<option value="svelte">Svelte 5 Component (.svelte)</option>
-						<option value="react">React / Next.js Component (.tsx)</option>
-						<option value="html">Standalone Web Component (.html)</option>
+						<option value="svelte">Svelte 5 Standalone (.svelte)</option>
+						<option value="threlte">Threlte Canvas Group (.threlte.svelte)</option>
+						<option value="react">React / Next.js Standalone (.tsx)</option>
+						<option value="r3f">React Three Fiber Group (.r3f.tsx)</option>
+						<option value="html">Plain HTML Custom Element (.html)</option>
 					</select>
 				</label>
 				<label>
@@ -849,10 +904,47 @@
 			</div>
 			<div class="byok-foot">
 				<button type="button" class="btn primary" data-agent-action="download-web-component" onclick={downloadWebHero}>
-					Download {webFormat === 'svelte' ? '.svelte' : webFormat === 'react' ? '.tsx' : '.html'}
+					Download
+					{webFormat === 'threlte'
+						? '.threlte.svelte'
+						: webFormat === 'r3f'
+							? '.r3f.tsx'
+							: webFormat === 'svelte'
+								? '.svelte'
+								: webFormat === 'react'
+									? '.tsx'
+									: '.html'}
 				</button>
 				<button type="button" class="btn" data-agent-action="copy-web-component" onclick={copyWebHero}>Copy Component Code</button>
 				<button type="button" class="btn" onclick={downloadClayJson}>Download .clay.json</button>
+			</div>
+		</section>
+	{/if}
+
+	{#if activeDrawer === 'prefab'}
+		<section class="byok-panel" aria-label="Export Playable Game Engine Prefab">
+			<div class="byok-head">
+				<h2>Export Playable Game Prefab &amp; Controller (<code>export_prefab</code>)</h2>
+				<span class="badge">Anti-Foot-Slide Walk Speed · Socket Helpers</span>
+			</div>
+			<p>
+				Export a ready-to-play <code>.glb</code> together with a Godot 4 <code>.tscn</code> scene + <code>.gd</code> GDScript controller
+				(<code>CharacterBody3D</code> / <code>RigidBody3D</code> + <code>CapsuleShape3D</code>) or a Unity C#
+				<code>CharacterController</code> script calibrated to Clayform's planted gait speed.
+			</p>
+			<div class="byok-grid">
+				<label>
+					<span>Game Engine</span>
+					<select bind:value={prefabEngine}>
+						<option value="godot">Godot 4 (.glb + .tscn + .gd controller)</option>
+						<option value="unity">Unity (.glb + Controller.cs MonoBehaviour)</option>
+					</select>
+				</label>
+			</div>
+			<div class="byok-foot">
+				<button type="button" class="btn primary" data-agent-action="download-prefab" onclick={downloadPrefab}>
+					Download {prefabEngine === 'godot' ? 'Godot 4 Prefab Bundle' : 'Unity Prefab Bundle'}
+				</button>
 			</div>
 		</section>
 	{/if}
@@ -996,6 +1088,12 @@
 
 			<div class="presets-bar">
 				<span class="preset-label">Parametric macros:</span>
+				<button type="button" class="chip" data-agent-action="macro-ui-icon" onclick={() => insertMacro('ui_3d_icon')}>
+					+ SaaS 3D Icon
+				</button>
+				<button type="button" class="chip" data-agent-action="macro-biome" onclick={() => insertMacro('biome_tile')}>
+					+ Biome Tile
+				</button>
 				<button type="button" class="chip" data-agent-action="macro-building" onclick={() => insertMacro('building')}>
 					+ Building
 				</button>
@@ -1029,6 +1127,15 @@
 		<section class="viewer-pane" aria-label="3D viewport and diagnostics">
 			<div class="viewer-toolbar">
 				<div class="toggle-group">
+					<button
+						type="button"
+						class="btn sm"
+						aria-pressed={liveHeroTilt}
+						data-agent-action="toggle-hero-tilt"
+						onclick={() => (liveHeroTilt = !liveHeroTilt)}
+					>
+						Cursor Tilt
+					</button>
 					<button type="button" class="btn sm" aria-pressed={showWire} onclick={() => (showWire = !showWire)}>Wireframe</button>
 					<button type="button" class="btn sm" aria-pressed={showPartColors} onclick={() => (showPartColors = !showPartColors)}>
 						Mesh IDs

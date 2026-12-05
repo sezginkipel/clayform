@@ -113,19 +113,39 @@ alpha, emitter, blend, burst, duration, frames, tile. \`preview_effect\` shows f
 
 ## Edit ops
 add_part{part, after?} · add_library_part{name, id, attach, size?, mirror?, color?} (see list_parts) ·
+add_macro{kind, id, params?, attach?, position?} (\`building\`, \`vehicle\`, \`foliage\`, \`weapon\`,
+\`modular_wall\`, \`biome_tile\`, \`ui_3d_icon\`; see \`list_macros\`) ·
+import_svg{id, svg, size?, depth?, bevel?, rounding?, material?, attach?, position?} (2D \`<svg>\` or
+path \`d\` → beveled 3D extrude with automatic hole carving) ·
 update_part{id, set} · remove_part{id, cascade?} · rename_part{id, to} ·
 duplicate_part{id, as, set?} · add_sculpt / update_sculpt / remove_sculpt ·
 add_clip / update_clip / remove_clip · add_effect / update_effect / remove_effect ·
 set_settings{set} · set_palette{set} · set_meta{name?, notes?, style?, category?} · replace{scene}.
+\`auto_fix\` applies \`suggested_ops\` emitted by critics automatically.
 A style (a .style.json shared by a pack) supplies palette keys, material defaults and height
 ranges per category; critics flag colors and sizes that drift from it.
 \`set\` merges objects, replaces arrays, and \`null\` removes a field.
+\`socket: "hand_r"\` on any part exports \`SOCKET_hand_r\` (and \`_l\` on mirrors) for attaching weapons/hats in game engines.
 
 ## Settings
 resolution (cells on the longest axis, default 96; raise for thin parts) · edges soft|sharp
 (sharp keeps real corners: crates, blades, buildings, robots) · ground auto|none ·
-symmetry "x" (critics check it) · budget (triangle budget) · screenHeight (px the model is tall in
+symmetry "x" (critics check it) · budget (triangle budget) · gridSnap (meters, e.g. 1.0 or 2.0:
+critics check modular tile footprints for GridMap/Tilemap) · screenHeight (px the model is tall in
 the game; critics flag details a player cannot see) · ao · rig auto|none.
+
+## Web, 2.5D & Game Engine Pipelines
+- **Web Hero & Canvas Components (\`export_web\`)**: \`format: "svelte" | "threlte" | "react" | "r3f" | "html"\`
+  with \`interaction: "cursor-follow" | "scroll-rotate" | "hover-bounce" | "exploded" | "orbit"\`,
+  IntersectionObserver auto-pause, and \`prefers-reduced-motion\` compliance.
+- **Playable Game Prefabs (\`export_prefab\`)**: writes \`<slug>.glb\` + Godot 4 \`<slug>.tscn\` + \`<slug>.gd\`
+  (\`CharacterBody3D\`/\`RigidBody3D\` synced to planted \`walk_speed\` + \`attach_to_socket\`) or Unity \`Controller.cs\`.
+- **Live Engine Sync & Packs**: \`sync_engine\` writes engine-named collision hulls (\`-convcolonly\`, \`_collider\`,
+  \`UCX_\`) + import sidecars; \`create_asset_pack\` builds multi-asset biome kits sharing one atlas.
+- **2.5D Sprite Sheets (\`bake_spritesheet\`)**: 1/4/8-direction isometric or pixel-art PNG + 2D normal map
+  (\`spritesheet_n.png\`) + Godot 4 \`SpriteFrames\` (\`.tres\`).
+- **Destruction & External Meshes**: \`fracture_scene\` exports \`intact\`, \`damaged\`, and 3D Voronoi \`destroyed\`
+  GLBs; \`rig_imported_mesh\` auto-rigs static \`.glb\`/\`.obj\` meshes; \`generate_part\` bridges local/BYOK 3D generators.
 
 ## Layouts
 \`set_layout\` places many scenes or templates together: items with a position, yaw and scale,
@@ -134,8 +154,8 @@ each other; \`export_layout\` writes one GLB.
 
 ## Tips
 - Recolor with the palette: change \`palette.skin\` once.
-- Proportions come from templates; stretch with \`scale\` rather than rewriting shapes.
-- Thin parts (< 2 cells) vanish: raise resolution or mark them separate.
-- A carve only cuts parts listed before it — put parts that must stay whole after the carve.
+- Proportions come from templates or \`add_macro\`; stretch with \`scale\` rather than rewriting shapes.
+- Thin parts (< 2 cells) vanish: raise resolution or mark them separate (or run \`auto_fix\`).
+- A carve only cuts parts listed before it — put parts that must stay whole after the carve (or set \`only\`).
 - Parts that move on their own (legs, arms, wings, tails) must not touch unrelated parts.
 `;

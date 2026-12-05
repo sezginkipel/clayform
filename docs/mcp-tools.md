@@ -226,13 +226,13 @@ Builds a cohesive multi-asset biome or world pack sharing one `clayform-style/1`
 
 ## `list_macros`
 
-Lists parametric 3D macro builders (`building`, `vehicle`, `foliage`, `weapon`, `modular_wall`) that expand into ordinary editable `clayform/1` parts inside `edit` via `{ "op": "add_macro", "kind": "...", "id": "...", "params": { ... } }`, saving ~70% of agent tokens.
+Lists parametric 3D macro builders (`building`, `vehicle`, `foliage`, `weapon`, `modular_wall`, `biome_tile`, `ui_3d_icon`) that expand into ordinary editable `clayform/1` parts inside `edit` via `{ "op": "add_macro", "kind": "...", "id": "...", "params": { ... } }`, saving ~70% of agent tokens.
 `edit` also accepts `{ "op": "import_svg", "id": "logo", "svg": "<svg>...</svg>", "depth": 0.08, "bevel": 0.006 }` to extrude 2D SVG icons/logos into beveled 3D parts (with automatic interior hole carving).
 
 ## `export_web`
 
-`{ scene, format?: "html" | "svelte" | "react", interaction?: "cursor-follow" | "scroll-rotate" | "hover-bounce" | "exploded" | "orbit", embed_glb?, path? }`.
-Generates a single-file interactive 3D hero component (`<clayform-model>` HTML Custom Element, Svelte 5 `.svelte`, or React/Next.js `'use client'` `.tsx`) with `IntersectionObserver` auto-pause and `prefers-reduced-motion` support.
+`{ scene, format?: "html" | "svelte" | "threlte" | "react" | "r3f", interaction?: "cursor-follow" | "scroll-rotate" | "hover-bounce" | "exploded" | "orbit", embed_glb?, path? }`.
+Generates a single-file interactive 3D hero or scene-graph component (`<clayform-model>` HTML Custom Element, Svelte 5 `.svelte`, Threlte `.threlte.svelte`, React/Next.js `'use client'` `.tsx`, or React Three Fiber `.r3f.tsx`) with `IntersectionObserver` auto-pause and `prefers-reduced-motion` support. See [3D for websites](web.md).
 
 ## `bake_spritesheet`
 
@@ -248,5 +248,11 @@ Exports three game-ready destructible variants (`<scene>_intact.glb`, `<scene>_d
 
 `{ mesh_path, name?, archetype?: "biped" | "quadruped" | "vehicle", target_size?, color?, skeleton?: "parts" | "humanoid" | "mixamo" | "unreal", path? }`.
 Normalizes and grounds any static `.glb` or `.obj` mesh, binds smooth 4-bone skin weights onto a proportional rig with `SOCKET_hand` / `SOCKET_head`, and exports an animated `.glb`.
+
+## `export_prefab`
+
+`{ scene, engine?: "godot" | "unity", kind?: "character" | "prop" | "vehicle", slug?, godot_res_dir?, skeleton?, triangles?, dir? }`.
+Exports a ready-to-play game prefab bundle: `<slug>.glb` together with a Godot 4 `<slug>.tscn` (`CharacterBody3D` or `RigidBody3D` + `CapsuleShape3D`) and `<slug>.gd` controller calibrated to Clayform's planted gait speed (`extras.speed`, zero foot sliding) with `attach_to_socket`, or a Unity `<Pascal>Controller.cs` `MonoBehaviour`.
+
 
 

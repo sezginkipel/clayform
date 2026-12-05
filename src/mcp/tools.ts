@@ -42,6 +42,7 @@ import { syncToEngineProject, type TargetEngine } from '../export/engine-sync.js
 import { buildAssetPack, type AssetPackSpec } from '../pack.js';
 import { MACROS } from '../macros.js';
 import { exportWebComponent, type WebExportFormat, type WebInteractionPreset } from '../export/web.js';
+import { exportPrefab, type PrefabEngine, type PrefabKind } from '../export/prefab.js';
 import { bakeSpriteSheet, type SpriteDirections } from '../export/spritesheet.js';
 import { generateDamageStates } from '../fracture.js';
 import { rigImportedMesh, type AutoRigArchetype } from '../anim/autorig-mesh.js';
@@ -646,7 +647,7 @@ export class Tools {
 			mkdirSync(dirname(out), { recursive: true });
 			writeFileSync(out, res.code, 'utf8');
 			if (args.embed_glb === false) {
-				const glbOut = out.replace(/\.(svelte|tsx|html)$/i, '.glb');
+				const glbOut = out.replace(/\.(threlte\.svelte|r3f\.tsx|svelte|tsx|html)$/i, '.glb');
 				writeFileSync(glbOut, res.glbBytes);
 			}
 			return {
@@ -783,6 +784,47 @@ export class Tools {
 					png(strip.png),
 					text(
 						`auto-rigged static mesh "${args.mesh_path}" (${args.archetype ?? 'biped'}, skeleton: ${args.skeleton ?? 'parts'}) → ${out}\njoints: ${exported.stats.joints} · animations: ${exported.stats.animations} · sockets: ${exported.stats.sockets} · triangles: ${exported.stats.triangles.toLocaleString('en')}`
+					)
+				]
+			};
+		});
+	}
+
+	exportPrefabTool(args: {
+		scene: string;
+		engine?: PrefabEngine;
+		kind?: PrefabKind;
+		slug?: string;
+		godot_res_dir?: string;
+		skeleton?: SkeletonNaming;
+		triangles?: number;
+		dir?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const full = await this.ws.buildAsync(args.scene);
+			const simplified = await simplifyBuild(full, args.triangles ? { triangles: args.triangles } : {});
+			const res = exportPrefab(simplified, {
+				engine: args.engine ?? 'godot',
+				kind: args.kind,
+				slug: args.slug ?? args.scene,
+				godotResDir: args.godot_res_dir,
+				skeleton: args.skeleton
+			});
+			const outDir = args.dir ? userPath(args.dir) : resolve(`${this.ws.exportsDir()}/${res.slug}-prefab`);
+			mkdirSync(outDir, { recursive: true });
+			for (const f of res.files) {
+				const dst = resolve(outDir, f.filename);
+				if (typeof f.content === 'string') {
+					writeFileSync(dst, f.content, 'utf8');
+				} else {
+					writeFileSync(dst, f.content);
+				}
+			}
+			const fileNames = res.files.map((f) => f.filename).join(', ');
+			return {
+				content: [
+					text(
+						`exported ${res.engine.toUpperCase()} playable ${res.kind} prefab → ${outDir}\nfiles: ${fileNames}\nwalkSpeed: ${res.walkSpeed.toFixed(3)} m/s (anti-foot-slide calibrated) · clips: ${res.clips.join(', ') || 'none'} · sockets: ${res.sockets.join(', ') || 'none'}`
 					)
 				]
 			};

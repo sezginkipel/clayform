@@ -27,18 +27,19 @@ Clayform is an open-source (Apache-2.0) Node.js library, CLI, and Model Context 
 
 - **Install MCP Server**: \`${INSTALL}\`
 - **One-Command Agent Rules (Cursor / Claude / AGENTS.md)**: \`npx -y @s1444/clayform init-agent --stack godot|unity|sveltekit|nextjs\`
-- **Browser & Edge SDK**: \`import { buildScene, exportGlb, svgToParts, exportWebComponent } from '@s1444/clayform/browser'\`
+- **Browser & Edge SDK**: \`import { buildScene, exportGlb, svgToParts, exportWebComponent, exportPrefab } from '@s1444/clayform/browser'\`
 - **Interactive 3D Browser Studio**: ${SITE_URL}/play
 - **Stateless Edge Agent & MCP JSON-RPC 2.0 API**: ${SITE_URL}/api/agent
 - **OpenAPI 3.1 Specification**: ${SITE_URL}/openapi.json
 - **Benchmarks & Verification Harness**: ${SITE_URL}/benchmark
+- **Playable Godot 4 / Unity Prefabs**: \`npx -y @s1444/clayform prefab knight -o ./actors/knight --engine godot\`
 - **Live Engine Sync**: \`npx -y @s1444/clayform sync knight ./my-godot-game --engine godot --watch\`
 - **2.5D Isometric Sprite + Normal Map Baker**: \`npx -y @s1444/clayform spritesheet knight --directions 8 --pixel-art\`
-- **Web Hero Export (Svelte 5 / React / HTML)**: \`npx -y @s1444/clayform web robot -o HeroRobot.svelte --interaction cursor-follow\`
+- **Web Hero Export (Svelte 5 / Threlte / React / R3F / HTML)**: \`npx -y @s1444/clayform web robot -o HeroRobot.svelte --interaction cursor-follow\`
 - **npm Package**: ${NPM}
 - **GitHub Repository**: ${REPO}
 - **Full LLM Corpus**: ${SITE_URL}/llms-full.txt
-- **Supported Targets**: Godot 4 (3D + 2D SpriteFrames), Unity (Humanoid), Unreal Engine 5, SvelteKit, Next.js/React, three.js
+- **Supported Targets**: Godot 4 (.tscn + .gd + SpriteFrames), Unity (Humanoid + Controller.cs), Unreal Engine 5, SvelteKit, Threlte, Next.js/React, React Three Fiber, three.js
 
 ${sections}
 `;
