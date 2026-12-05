@@ -24,17 +24,26 @@ Wherever a command takes a scene, you can also give a template id.
 | `clayform auto-fix <scene> [-o out.clay.json]` | atomically apply self-healing `suggested_ops` from the critics |
 | `clayform validate-engine <file.glb> [--engine godot\|unity\|unreal]` | verify `.glb` binary structure, `SOCKET_*` nodes, and engine collision conventions |
 | `clayform eval [--templates] [--bench dir] [--engine godot\|unity\|unreal] [-o report.md]` | run the automated evaluation harness and emit a markdown/JSON benchmark report |
-| `clayform sync <scene> --engine <godot\|unity\|unreal> --project <dir> [--watch]` | live-sync `.glb` + engine sidecar (`.glb.import` / `.clayform.json`) into a game project |
-| `clayform pack <name> <item...> [-o dir] [--style file] [--shading toon\|flat]` | build a cohesive multi-asset pack with a shared atlas and physics-settled layout |
+| `clayform sync <scene> <project_dir> [--engine godot\|unity\|unreal] [--watch]` | live-sync `.glb` + engine sidecar (`.glb.import` / `.clayform.json`) into a game project |
+| `clayform pack <pack.json> [-o dir]` | build a cohesive multi-asset pack with a shared atlas and physics-settled layout |
+| `clayform svg <icon.svg> [-o out.clay.json\|out.glb] [--size 0.5] [--depth 0.08]` | convert a 2D SVG icon/logo into beveled 3D extrusions (with automatic hole carving) |
+| `clayform macros` | list parametric macro builders (`building`, `vehicle`, `foliage`, `weapon`, `modular_wall`) |
+| `clayform web <scene> [-o Hero.svelte\|Hero.tsx\|hero.html] [--interaction cursor-follow\|scroll-rotate\|hover-bounce\|exploded]` | export a drop-in interactive 3D web hero component |
+| `clayform spritesheet <scene> [-o dir] [--directions 8] [--tile 64] [--pixel-art]` | bake 2.5D isometric sprite sheet + 2D normal map (`_n.png`) + Godot 4 `.tres` |
+| `clayform fracture <scene> [-o dir] [--chunks 6] [--engine godot\|unity\|unreal]` | export `intact`, `damaged`, and Voronoi `destroyed` debris chunks with colliders |
+| `clayform autorig <mesh.glb\|.obj> [-o rigged.glb] [--archetype biped\|quadruped\|vehicle] [--skeleton humanoid\|mixamo\|unreal]` | auto-rig any static mesh with procedural clips and sockets |
+| `clayform init-agent [--target cursor\|claude\|agents-md\|mcp-json\|all] [--stack godot\|unity\|unreal\|sveltekit\|nextjs]` | scaffold Cursor `.mdc`, Claude `SKILL.md`, and `.mcp.json` into a project |
 | `clayform guide` | print the agent manual |
 
-## Library
+## Library (`@s1444/clayform` & `@s1444/clayform/browser`)
+
+Use `@s1444/clayform` in Node.js, or `@s1444/clayform/browser` in browsers, Vite/SvelteKit/Next.js client bundles, Web Workers, and Cloudflare Workers (zero `node:*` imports):
 
 ```ts
 import {
   getTemplate, applyOps, buildScene, critique, formatReport,
   renderSheet, renderClipStrip, simplifyBuild, exportGlb, bakeEffect, resolveEffect
-} from 'clayform';
+} from '@s1444/clayform';
 
 const edited = applyOps(getTemplate('robot')!.scene, [
   { op: 'set_palette', set: { metal: '#f2c14e' } }
@@ -52,19 +61,28 @@ Main entry points:
 | function | returns |
 |---|---|
 | `parseScene(json)` | `{ ok, scene }` or `{ ok: false, error }`, with a readable error |
-| `applyOps(scene, ops)` | a new scene or an error. Atomic |
+| `applyOps(scene, ops)` | a new scene or an error (`add_part`, `import_svg`, `add_macro`, `update_part`…). Atomic |
 | `buildScene(scene, { resolution?, ao? })` | `Build`: meshes, bounds, cell size, stats |
-| `critique(build)` | `Report`: issues + stats |
+| `critique(build)` | `Report`: issues + `suggested_ops` + stats |
 | `renderSheet(build, { views, mode, size })` | `{ png, legend, views }` |
 | `renderClipStrip(build, clipId, { frames, view })` | film strip PNG |
 | `simplifyBuild(build, { triangles?, error? })` | a reduced `Build` |
 | `exportGlb(build, { bakeAo?, rig?, clips?, lods?, collision?, naming?, texture?, shading?, bands?, outline? })` | `{ glb, json, stats, atlas? }` |
+| `exportWebComponent(build, { format, interaction, … })` | `{ format, filename, code, glbBytes }` (`svelte`, `react`, `html`) |
+| `svgToParts(svgOrPath, { id, size?, depth?, bevel? })` | `Part[]` (extruded shells + automatic hole carves) |
+| `expandMacro(kind, id, params)` | `{ parts, palette }` (`building`, `vehicle`, `foliage`, `weapon`, `modular_wall`) |
+| `bakeSpriteSheet(build, { directions?, tileSize?, pixelArt? })` | `{ png, normalPng, atlasJson, godotTres, frames }` |
+| `generateDamageStates(scene, { chunks?, severity? })` | `{ intact, damaged, destroyed, damagedScene }` |
+| `rigImportedMesh(triMesh, { archetype?, skeleton? })` | rigged & animated `Build` from any static `.glb`/`.obj` |
+| `fitMultiView(build, { front, side })` | `{ front, side, combinedIou, suggested_ops }` |
+| `registerMemoryAsset(name, bytesOrText)` | mount virtual `.glb`/`.obj`/`.style.json` in browsers/Edge Workers |
 | `exportKit(items, { atlas?, embed?, shading?, … })` | `{ atlas, files }` |
 | `bakeAtlas(sources, { size?, padding?, bakeAo?, toonBands? })` | `{ size, png, meshes, charts, coverage, texelsPerMeter }` |
 | `bakeEffect(resolveEffect(scene, effect))` | `{ sheet, preview, meta }` |
 | `fitReference(build, png, view)` | `{ iou, aspect, advice, overlay }` |
 | `syncToEngineProject(build, { engine, projectDir, … })` | `{ glbPath, sidecarPath, validation, stats }` |
 | `buildAssetPack({ name, assets, dir, … })` | `{ dir, files, atlasPath, layoutGlbPath, previewPngPath, manifestPath }` |
-| `generate3DMesh(prompt, { provider, apiKey?, endpoint? })` | `{ format, data }` (free local endpoint or BYOK cloud API) |
+| `generate3DMesh(provider, { prompt, apiKey?, endpoint? })` | `{ glbBytes, latencyMs, costUsd }` (free local endpoint or BYOK cloud API) |
 | `Workspace` | named scenes on disk with undo/redo and snapshots, as the MCP server uses them |
+
 

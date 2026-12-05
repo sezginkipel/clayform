@@ -168,10 +168,16 @@ export function geometricNormals(P: Float32Array, I: Uint32Array): Float32Array 
 		}
 	}
 	for (let v = 0; v < N.length; v += 3) {
-		const l = Math.hypot(N[v], N[v + 1], N[v + 2]) || 1;
-		N[v] /= l;
-		N[v + 1] /= l;
-		N[v + 2] /= l;
+		const l = Math.hypot(N[v], N[v + 1], N[v + 2]);
+		if (l > 1e-12) {
+			N[v] /= l;
+			N[v + 1] /= l;
+			N[v + 2] /= l;
+		} else {
+			N[v] = 0;
+			N[v + 1] = 1;
+			N[v + 2] = 0;
+		}
 	}
 	return N;
 }

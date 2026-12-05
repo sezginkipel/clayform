@@ -471,6 +471,131 @@ async function main() {
 			}
 			return;
 		}
+		case 'svg': {
+			const { svgToParts } = await import('./svg.js');
+			const { emptyScene } = await import('./core/schema.js');
+			if (!pos[0]) die('usage: clayform svg <icon.svg> [-o out.clay.json|out.glb] [--size 0.5] [--depth 0.08] [--color #2563eb]');
+			const svgText = readFileSync(pos[0], 'utf8');
+			const id = stem(pos[0]).replace(/[^a-z0-9_]+/gi, '_').toLowerCase() || 'icon';
+			const scene = emptyScene(stem(pos[0]));
+			scene.parts = svgToParts(svgText, {
+				id,
+				size: flags.has('size') ? Number(flags.get('size')) : 0.5,
+				depth: flags.has('depth') ? Number(flags.get('depth')) : 0.08,
+				bevel: flags.has('bevel') ? Number(flags.get('bevel')) : undefined,
+				rounding: flags.has('rounding') ? Number(flags.get('rounding')) : undefined,
+				material: flags.has('color') ? { color: flags.get('color')! } : { color: '#2563eb', roughness: 0.35, metalness: 0.15 }
+			});
+			const out = flags.get('out') ?? `${id}.clay.json`;
+			if (out.endsWith('.glb')) {
+				const b = await simplifyBuild(await buildSceneAsync(scene));
+				writeFileSync(out, exportGlb(b).glb);
+			} else {
+				writeFileSync(out, JSON.stringify(scene, null, 2) + '\n');
+			}
+			console.log(`wrote ${out} (${scene.parts.length} extruded part${scene.parts.length === 1 ? '' : 's'})`);
+			return;
+		}
+		case 'macros': {
+			const { MACROS } = await import('./macros.js');
+			for (const m of MACROS) {
+				console.log(`${m.kind.padEnd(14)} ${m.summary}`);
+				for (const [k, v] of Object.entries(m.params)) console.log(`                 -- ${k}: ${v}`);
+			}
+			return;
+		}
+		case 'web': {
+			const { exportWebComponent } = await import('./export/web.js');
+			if (!pos[0]) die('usage: clayform web <scene|template> [-o HeroModel.svelte|HeroModel.tsx|hero.html] [--interaction cursor-follow|scroll-rotate|hover-bounce|exploded|orbit]');
+			const scene = loadSceneSoft(pos[0]);
+			const b = await simplifyBuild(await buildSceneAsync(scene), flags.has('triangles') ? { triangles: Number(flags.get('triangles')) } : {});
+			const outOpt = flags.get('out') ?? `${stem(pos[0])}.html`;
+			const fmt = outOpt.endsWith('.svelte') ? 'svelte' : outOpt.endsWith('.tsx') || outOpt.endsWith('.jsx') ? 'react' : ((flags.get('format') ?? 'html') as 'html' | 'svelte' | 'react');
+			const res = exportWebComponent(b, {
+				format: fmt,
+				interaction: (flags.get('interaction') ?? 'cursor-follow') as any,
+				componentName: flags.get('name'),
+				clip: flags.get('clip'),
+				background: flags.get('background')
+			});
+			writeFileSync(outOpt, res.code, 'utf8');
+			console.log(`wrote ${outOpt} (${fmt.toUpperCase()} 3D hero component · ${(res.code.length / 1024).toFixed(1)} KB)`);
+			return;
+		}
+		case 'spritesheet': {
+			const { bakeSpriteSheet } = await import('./export/spritesheet.js');
+			const { mkdirSync } = await import('node:fs');
+			if (!pos[0]) die('usage: clayform spritesheet <scene|template> [-o dir] [--directions 8] [--tile 64] [--pitch 30] [--pixel-art]');
+			const scene = loadSceneSoft(pos[0]);
+			const b = await buildSceneAsync(scene);
+			const res = bakeSpriteSheet(b, {
+				directions: (Number(flags.get('directions') ?? 8) as 1 | 4 | 8),
+				tileSize: Number(flags.get('tile') ?? 64),
+				pitch: Number(flags.get('pitch') ?? 30),
+				frames: flags.has('frames') ? Number(flags.get('frames')) : undefined,
+				pixelArt: flags.has('pixel-art')
+			});
+			const dir = flags.get('out') ?? `${stem(pos[0])}-sprites`;
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(`${dir}/spritesheet.png`, res.png);
+			if (res.normalPng) writeFileSync(`${dir}/spritesheet_n.png`, res.normalPng);
+			writeFileSync(`${dir}/spritesheet.json`, JSON.stringify(res.atlasJson, null, 2));
+			writeFileSync(`${dir}/spritesheet.tres`, res.godotTres);
+			console.log(`baked ${res.frames.length} sprite tiles (${res.width}×${res.height}px + normal map + Godot .tres) → ${dir}`);
+			return;
+		}
+		case 'fracture': {
+			const { generateDamageStates } = await import('./fracture.js');
+			const { mkdirSync } = await import('node:fs');
+			if (!pos[0]) die('usage: clayform fracture <scene|template> [-o dir] [--chunks 6] [--engine godot|unity|unreal]');
+			const scene = loadSceneSoft(pos[0]);
+			const s = stem(pos[0]);
+			const dir = flags.get('out') ?? `${s}-damage`;
+			mkdirSync(dir, { recursive: true });
+			const naming = (flags.get('engine') ?? 'godot') as 'godot' | 'unity' | 'unreal' | 'plain';
+			const states = generateDamageStates(scene, {
+				chunks: Number(flags.get('chunks') ?? 6),
+				severity: Number(flags.get('severity') ?? 0.5)
+			});
+			writeFileSync(`${dir}/${s}_intact.glb`, exportGlb(await simplifyBuild(states.intact), { collision: 'parts', naming }).glb);
+			writeFileSync(`${dir}/${s}_damaged.glb`, exportGlb(await simplifyBuild(states.damaged), { collision: 'parts', naming }).glb);
+			writeFileSync(`${dir}/${s}_destroyed.glb`, exportGlb(states.destroyed, { collision: 'parts', naming, rig: false }).glb);
+			console.log(`wrote ${s}_intact.glb, ${s}_damaged.glb, and ${s}_destroyed.glb (${states.destroyed.meshes.length} chunks) → ${dir}`);
+			return;
+		}
+		case 'autorig': {
+			const { loadTriMesh } = await import('./core/meshload.js');
+			const { rigImportedMesh } = await import('./anim/autorig-mesh.js');
+			if (!pos[0]) die('usage: clayform autorig <mesh.glb|mesh.obj> [-o rigged.glb] [--archetype biped|quadruped|vehicle] [--skeleton humanoid|mixamo|unreal]');
+			const tri = loadTriMesh(pos[0]);
+			const rigged = rigImportedMesh(tri, {
+				name: stem(pos[0]),
+				archetype: (flags.get('archetype') ?? 'biped') as any,
+				color: flags.get('color')
+			});
+			const out = flags.get('out') ?? `${stem(pos[0])}_rigged.glb`;
+			const glb = exportGlb(rigged, { rig: true, skeleton: (flags.get('skeleton') ?? 'parts') as any });
+			writeFileSync(out, glb.glb);
+			console.log(`auto-rigged ${pos[0]} → ${out} (${glb.stats.joints} joints · ${glb.stats.animations} clips · ${glb.stats.sockets} sockets)`);
+			return;
+		}
+		case 'init-agent': {
+			const { generateAgentConfigs } = await import('./init-agent.js');
+			const { mkdirSync } = await import('node:fs');
+			const { dirname, join } = await import('node:path');
+			const rootDir = flags.get('dir') ?? '.';
+			const files = generateAgentConfigs({
+				target: (flags.get('target') ?? 'all') as any,
+				stack: (flags.get('stack') ?? 'generic') as any
+			});
+			for (const f of files) {
+				const dst = join(rootDir, f.relativePath);
+				mkdirSync(dirname(dst), { recursive: true });
+				writeFileSync(dst, f.content, 'utf8');
+				console.log(`wrote ${dst}`);
+			}
+			return;
+		}
 		case 'guide':
 			console.log(GUIDE);
 			return;
@@ -485,8 +610,15 @@ async function main() {
   clayform mcp [--workspace dir]        start the MCP server (stdio)
   clayform serve [--port 8787] [--host 127.0.0.1] [--token T] [--workspace dir] [--max-sessions 16] [--idle 30] [--keep]
                                         MCP over streamable HTTP, a sandboxed workspace per session
+  clayform init-agent [--target cursor|claude|agents-md|mcp-json|all] [--stack godot|unity|unreal|sveltekit|nextjs|threejs]
   clayform templates                    list templates
+  clayform macros                       list parametric macro builders (building, vehicle, foliage, weapon, modular_wall)
   clayform new <template> [-o file]     write a template as a .clay.json
+  clayform svg <icon.svg> [-o out.clay.json|out.glb] [--size 0.5] [--depth 0.08]   convert 2D SVG icon/logo to 3D
+  clayform web <scene|template> [-o Hero.svelte|Hero.tsx|hero.html] [--interaction cursor-follow|scroll-rotate|hover-bounce|exploded]
+  clayform spritesheet <scene|template> [-o dir] [--directions 8] [--tile 64] [--pixel-art]   2.5D sprites + normal map + Godot .tres
+  clayform fracture <scene|template> [-o dir] [--chunks 6] [--engine godot|unity|unreal]      intact/damaged/destroyed Voronoi chunks
+  clayform autorig <mesh.glb|.obj> [-o rigged.glb] [--archetype biped|quadruped|vehicle] [--skeleton humanoid|mixamo|unreal]
   clayform render <scene|template> [-o out.png] [--views front,left] [--mode parts] [--size 384]
   clayform beauty <scene|template> [-o out.png] [--light studio|sunset|overcast|night] [--background transparent|#rrggbb]
                  [--size 1024] [--yaw 35] [--pitch 18] [--clip walk] [--turntable 36 --seconds 4]   presentation render

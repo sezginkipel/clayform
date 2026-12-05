@@ -190,6 +190,12 @@
           "minimum": 16,
           "maximum": 2048
         },
+        "gridSnap": {
+          "description": "modular tile step in meters (e.g. 1 or 2); critics check that the horizontal footprint snaps to multiples of this step for Godot GridMap / Unity Tilemap",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 64
+        },
         "ao": {
           "description": "compute ambient occlusion into vertex shading (default true)",
           "type": "boolean"

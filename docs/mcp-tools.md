@@ -224,3 +224,29 @@ Exports an engine-configured `.glb` with collision hulls (`-convcolonly` for God
 `{ name, assets, dir?, style?, palette?, shading?, outline?, atlas?, triangles?, collision?, engine?, auto_fix? }`.
 Builds a cohesive multi-asset biome or world pack sharing one `clayform-style/1` stylesheet, runs `auto_fix` on each asset, bakes a single shared PBR texture atlas (`atlas.png`), and exports both individual `.glb` files and a physics-settled showcase layout (`<name>_layout.glb` + `pack_preview.png`).
 
+## `list_macros`
+
+Lists parametric 3D macro builders (`building`, `vehicle`, `foliage`, `weapon`, `modular_wall`) that expand into ordinary editable `clayform/1` parts inside `edit` via `{ "op": "add_macro", "kind": "...", "id": "...", "params": { ... } }`, saving ~70% of agent tokens.
+`edit` also accepts `{ "op": "import_svg", "id": "logo", "svg": "<svg>...</svg>", "depth": 0.08, "bevel": 0.006 }` to extrude 2D SVG icons/logos into beveled 3D parts (with automatic interior hole carving).
+
+## `export_web`
+
+`{ scene, format?: "html" | "svelte" | "react", interaction?: "cursor-follow" | "scroll-rotate" | "hover-bounce" | "exploded" | "orbit", embed_glb?, path? }`.
+Generates a single-file interactive 3D hero component (`<clayform-model>` HTML Custom Element, Svelte 5 `.svelte`, or React/Next.js `'use client'` `.tsx`) with `IntersectionObserver` auto-pause and `prefers-reduced-motion` support.
+
+## `bake_spritesheet`
+
+`{ scene, clips?, frames?, directions?: 1 | 4 | 8, tile_size?, pitch?, ortho?, pixel_art?, color_levels?, outline?, normal_map?, dir? }`.
+Software-rasterizes any 3D model and its animation clips across up to 8 isometric/orthographic directions into `spritesheet.png`, a camera-space 2D lighting normal map `spritesheet_n.png`, `spritesheet.json`, and a Godot 4 `SpriteFrames` `spritesheet.tres` resource.
+
+## `fracture_scene`
+
+`{ scene, chunks?, severity?, seed?, engine?, dir? }`.
+Exports three game-ready destructible variants (`<scene>_intact.glb`, `<scene>_damaged.glb`, and `<scene>_destroyed.glb` with sealed 3D Voronoi debris chunks and per-chunk convex collision hulls).
+
+## `rig_imported_mesh`
+
+`{ mesh_path, name?, archetype?: "biped" | "quadruped" | "vehicle", target_size?, color?, skeleton?: "parts" | "humanoid" | "mixamo" | "unreal", path? }`.
+Normalizes and grounds any static `.glb` or `.obj` mesh, binds smooth 4-bone skin weights onto a proportional rig with `SOCKET_hand` / `SOCKET_head`, and exports an animated `.glb`.
+
+

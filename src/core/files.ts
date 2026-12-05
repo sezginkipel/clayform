@@ -11,6 +11,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { existsSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { registerJailHook } from './fs-io.js';
 
 const jail = new AsyncLocalStorage<string>();
 
@@ -55,4 +56,7 @@ export function userPath(p: string): string {
 	}
 	throw new Error(`"${p}" is outside this session's workspace — a hosted session reads and writes only inside it; use a relative path such as exports/model.glb`);
 }
+
+registerJailHook({ fileRoot, userPath });
+
 

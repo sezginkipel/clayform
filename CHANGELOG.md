@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.16.0 — 2026-12-05
+
+Browser SDK, Web Hero components, SVG-to-3D extrusion, 2.5D sprite + normal map baking, Voronoi fracture, parametric macros, static mesh auto-rigging, modular `gridSnap` critic, and `clayform init-agent`:
+
+- **Browser & Edge Worker SDK (`@s1444/clayform/browser`)**: decoupled filesystem I/O via `registerMemoryAsset` so `buildScene`, `critique`, `exportGlb`, `applyOps`, `svgToParts`, `expandMacro`, `bakeSpriteSheet`, and `exportWebComponent` run directly in browsers, Vite/SvelteKit/Next.js bundles, and Cloudflare Workers with zero `node:*` imports. Upgraded `/play` to run the real SDF + rigged glTF engine live in the browser.
+- **Interactive Web Hero Exporters (`export_web` & `clayform web`)**: single-file Svelte 5 (`.svelte`), React / Next.js (`'use client'` `.tsx`), and Custom Element (`.html`) 3D hero components with `cursor-follow`, `scroll-rotate`, `hover-bounce`, `exploded`, and `orbit` presets, `IntersectionObserver` auto-pause, and `prefers-reduced-motion` support.
+- **2D SVG Icon / Logo → 3D Extrude (`import_svg` op & `clayform svg`)**: parses `<svg>` paths/shapes (including cubic/quadratic Beziers and elliptical arcs), decimates contours cleanly, and carves interior holes automatically via `carve` + `only`.
+- **8-Direction 2.5D Sprite Sheet + 2D Normal Map Baker (`bake_spritesheet` & `clayform spritesheet`)**: renders 1/4/8-direction isometric or orthographic sprite sheets, camera-space 2D lighting normal maps (`spritesheet_n.png`), JSON frame metadata, and Godot 4 `SpriteFrames` (`spritesheet.tres`) on CPU, with optional pixel-art quantization and 1px silhouette outlines.
+- **Destructible & Voronoi Fracture States (`fracture_scene` & `clayform fracture`)**: generates `intact`, `damaged` (`dent`/`crease` sculpts), and `destroyed` (sealed 3D Voronoi debris chunks with per-chunk engine convex colliders).
+- **Modular Tilemap `gridSnap` Critic**: `settings.gridSnap` checks horizontal tile footprints for Godot `GridMap` / Unity `Tilemap` and emits self-healing `suggested_ops`.
+- **Smart Parametric Macros (`add_macro` op, `list_macros`, `clayform macros`)**: `building`, `vehicle`, `foliage`, `weapon`, and `modular_wall` builders expand into editable `clayform/1` parts while cutting agent token usage by ~70%.
+- **Static Mesh Auto-Rigging (`rig_imported_mesh` & `clayform autorig`) & Multi-View Fit (`fitMultiView`)**: binds static `.glb`/`.obj` meshes onto `biped`/`quadruped`/`vehicle` skeletons (`parts`/`humanoid`/`mixamo`/`unreal`) with `SOCKET_hand` and procedural clips, and adds front+side 3D proportion fitting.
+- **One-Command Agent Onboarding (`clayform init-agent`) & Edge Agent API (`/api/agent`, `/openapi.json`)**: scaffolds Cursor `.mdc`, Claude `SKILL.md`, `CLAYFORM-AGENTS.md`, and `.mcp.json` tailored per game engine or web stack.
+
 ## 0.15.0 — 2026-10-24
 
 Self-healing critics, equipment sockets, live game engine sync, multi-asset biome packs, hybrid AI + procedural rig bridge (free local / BYOK), and the browser 3D playground:

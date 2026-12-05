@@ -98,9 +98,14 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 	}, (a) => t.beauty(a));
 
 	server.registerTool('compare_reference', {
-		title: 'Compare with a reference image',
-		description: 'Fit the model to a reference picture (concept sketch, photo, turnaround). Give a PNG with a transparent or plain background showing the whole object from one side, and the matching view (front, back, left, right, top). Returns an IoU score, an overlay (orange = only in the reference, blue = only in the model) and sentences naming the parts that are too wide or narrow. Edit, compare again, and watch the score go up.',
-		inputSchema: { scene, image: z.string().describe('path to a .png'), view: z.enum(['front', 'back', 'left', 'right', 'top']).optional() }
+		title: 'Compare with a reference image (single or multi-view)',
+		description: 'Fit the model to a reference picture (concept sketch, photo, turnaround). Pass `image` for one view, or also pass `side_image` (left view PNG) for 3D multi-view fitting that returns concrete `suggested_ops` scale edits.',
+		inputSchema: {
+			scene,
+			image: z.string().describe('path to front/target .png'),
+			side_image: z.string().optional().describe('optional path to left-side .png for 3D multi-view auto-fit'),
+			view: z.enum(['front', 'back', 'left', 'right', 'top']).optional()
+		}
 	}, (a) => t.compareReference(a));
 
 	server.registerTool('measure', {
@@ -283,6 +288,81 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 			autoFix: z.boolean().optional()
 		}
 	}, (a) => t.createAssetPack(a as any));
+
+	server.registerTool('list_macros', {
+		title: 'List parametric macro builders',
+		description: 'List high-level parametric builders (building, vehicle, foliage, weapon, modular_wall) usable in edit via { "op": "add_macro", ... }.',
+		inputSchema: {}
+	}, () => t.listMacros());
+
+	server.registerTool('export_web', {
+		title: 'Export interactive Web / Svelte / React 3D hero component',
+		description:
+			'Export a scene as a drop-in HTML Web Component (<clayform-model>), Svelte 5 (.svelte), or React/Next.js (.tsx) component with built-in interactive presets (cursor-follow, scroll-rotate, hover-bounce, exploded, orbit), IntersectionObserver auto-pause, and prefers-reduced-motion compliance.',
+		inputSchema: {
+			scene,
+			format: z.enum(['html', 'svelte', 'react']).optional().describe('html (default custom element) · svelte · react (.tsx)'),
+			interaction: z.enum(['cursor-follow', 'scroll-rotate', 'hover-bounce', 'exploded', 'orbit']).optional(),
+			component_name: z.string().optional(),
+			clip: z.string().optional(),
+			background: z.string().optional().describe('transparent (default) or CSS color'),
+			auto_rotate: z.number().min(0).max(5).optional(),
+			embed_glb: z.boolean().optional().describe('embed binary glTF as base64 data URI (default true)'),
+			triangles: z.number().int().min(100).max(200_000).optional(),
+			shading: z.enum(['smooth', 'flat', 'toon']).optional(),
+			outline: z.number().min(0).max(0.2).optional(),
+			path: z.string().optional()
+		}
+	}, (a) => t.exportWeb(a));
+
+	server.registerTool('bake_spritesheet', {
+		title: 'Bake 2.5D isometric / pixel-art sprite sheet + 2D normal map',
+		description:
+			'Render any 3D model and its animation clips across 1, 4, or 8 directions into an RGBA sprite sheet PNG, a camera-space 2D Normal Map PNG (_n.png), JSON frame metadata, and a Godot 4 SpriteFrames .tres resource.',
+		inputSchema: {
+			scene,
+			clips: z.array(z.string()).optional(),
+			frames: z.number().int().min(1).max(24).optional(),
+			directions: z.union([z.literal(1), z.literal(4), z.literal(8)]).optional().describe('1 (S) · 4 (S,W,N,E) · 8 (isometric 8-way, default)'),
+			tile_size: z.number().int().min(16).max(512).optional().describe('tile px (default 64)'),
+			pitch: z.number().min(-10).max(85).optional().describe('camera elevation degrees (30 = isometric, 0 = side-view, 45 = top-down)'),
+			ortho: z.boolean().optional().describe('orthographic projection (default true)'),
+			pixel_art: z.boolean().optional().describe('crisp 1x nearest-neighbor + palette quantization + 1px dark outline'),
+			color_levels: z.number().int().min(0).max(64).optional(),
+			outline: z.boolean().optional(),
+			normal_map: z.boolean().optional().describe('also bake spritesheet_n.png for 2D lighting (default true)'),
+			dir: z.string().optional()
+		}
+	}, (a) => t.bakeSpritesheet(a));
+
+	server.registerTool('fracture_scene', {
+		title: 'Generate intact, damaged, and Voronoi-fractured destroyed states',
+		description:
+			'Produce three game-ready destructible variants (<scene>_intact.glb, <scene>_damaged.glb, <scene>_destroyed.glb) with sealed 3D Voronoi debris chunks and engine-named convex collision hulls.',
+		inputSchema: {
+			scene,
+			chunks: z.number().int().min(2).max(16).optional().describe('number of debris chunks (default 6)'),
+			severity: z.number().min(0.1).max(1).optional().describe('dent/crack damage intensity 0.1..1.0 (default 0.5)'),
+			seed: z.number().int().optional(),
+			engine: z.enum(['godot', 'unity', 'unreal', 'plain']).optional(),
+			dir: z.string().optional()
+		}
+	}, (a) => t.fractureScene(a));
+
+	server.registerTool('rig_imported_mesh', {
+		title: 'Auto-rig a static .glb or .obj mesh with procedural clips and sockets',
+		description:
+			'Normalize and ground an external static .glb/.obj mesh, bind smooth 4-bone skinning weights onto a proportional biped, quadruped, or vehicle rig (with SOCKET_hand / SOCKET_head), and export an animated .glb (parts, humanoid, mixamo, or unreal skeleton).',
+		inputSchema: {
+			mesh_path: z.string().describe('path to static .glb or .obj file'),
+			name: z.string().optional(),
+			archetype: z.enum(['biped', 'quadruped', 'vehicle']).optional(),
+			target_size: z.number().positive().max(20).optional(),
+			color: z.string().optional(),
+			skeleton: z.enum(['parts', 'humanoid', 'mixamo', 'unreal']).optional(),
+			path: z.string().optional()
+		}
+	}, (a) => t.rigImportedMeshTool(a));
 
 	return { server, tools: t };
 }

@@ -5,8 +5,10 @@
  */
 
 import { z } from 'zod';
-import { Anchor, Clip, Color, Effect, FORMAT, Id as PartId, Part, Scene, Sculpt, Settings, formatZodError, parseScene, type Scene as SceneT } from './schema.js';
+import { Anchor, Clip, Color, Effect, FORMAT, Id as PartId, Material, Part, Scene, Sculpt, Settings, formatZodError, parseScene, type Scene as SceneT } from './schema.js';
 import { expandLibraryPart } from '../library/parts.js';
+import { svgToParts } from '../svg.js';
+import { expandMacro, type MacroKind } from '../macros.js';
 
 const Id = z.string();
 const Patch = z.record(z.string(), z.unknown());
@@ -21,6 +23,31 @@ export const Op = z.discriminatedUnion('op', [
 		size: z.number().positive().max(20).optional().describe('scale the whole group (1 = sized for a ~1 m character)'),
 		mirror: z.boolean().optional().describe('pairs (eyes, ears, wings) mirror by default'),
 		color: Color.optional().describe('root color; parts without a color take the color of the part they attach to'),
+		after: z.string().optional()
+	}),
+	z.strictObject({
+		op: z.literal('import_svg'),
+		id: PartId.describe('base id for the extruded 3D icon/logo'),
+		svg: z.string().min(3).max(200_000).describe('<svg> markup or raw SVG path d="..." string'),
+		size: z.number().positive().max(20).optional().describe('longest XY dimension in meters (default 0.5)'),
+		depth: z.number().positive().max(10).optional().describe('extrusion thickness along Z in meters (default 0.08)'),
+		rounding: z.number().min(0).max(1).optional(),
+		bevel: z.number().min(0).max(1).optional(),
+		taper: z.number().min(0.05).max(4).optional(),
+		material: Material.optional(),
+		attach: Anchor.optional(),
+		position: z.tuple([z.number(), z.number(), z.number()]).optional(),
+		rotation: z.tuple([z.number(), z.number(), z.number()]).optional(),
+		separate: z.boolean().optional(),
+		after: z.string().optional()
+	}),
+	z.strictObject({
+		op: z.literal('add_macro'),
+		kind: z.enum(['building', 'vehicle', 'foliage', 'weapon', 'modular_wall']).describe('parametric macro builder'),
+		id: PartId.describe('prefix id for generated parts'),
+		params: z.record(z.string(), z.unknown()).optional().describe('macro-specific parameters (floors, roof, axles, species, style, etc.)'),
+		attach: Anchor.optional(),
+		position: z.tuple([z.number(), z.number(), z.number()]).optional(),
 		after: z.string().optional()
 	}),
 	z.strictObject({ op: z.literal('update_part'), id: Id, set: Patch.describe('fields to change; objects merge, arrays replace, null removes a field') }),
@@ -114,6 +141,59 @@ export function applyOps(scene: SceneT, ops: unknown[]): OpResult {
 				if (at >= 0) s.parts.splice(at + 1, 0, ...group);
 				else s.parts.push(...group);
 				changes.push(`+ ${op.name} as ${group.map((p) => p.id).join(', ')}`);
+				break;
+			}
+			case 'import_svg': {
+				if (op.attach && !s.parts.some((p) => p.id === op.attach!.to)) {
+					return fail(`no part "${op.attach.to}" to attach SVG "${op.id}" to`);
+				}
+				let group: SceneT['parts'];
+				try {
+					group = svgToParts(op.svg, {
+						id: op.id,
+						size: op.size,
+						depth: op.depth,
+						rounding: op.rounding,
+						bevel: op.bevel,
+						taper: op.taper,
+						material: op.material,
+						attach: op.attach,
+						position: op.position,
+						rotation: op.rotation,
+						separate: op.separate
+					});
+				} catch (e) {
+					return fail(e instanceof Error ? e.message : String(e));
+				}
+				for (const p of group) {
+					if (findPart(p.id) >= 0) return fail(`part "${p.id}" already exists — pick another id`);
+				}
+				const at = op.after ? findPart(op.after) : -1;
+				if (op.after && at < 0) return fail(`no part "${op.after}" to insert after`);
+				if (at >= 0) s.parts.splice(at + 1, 0, ...group);
+				else s.parts.push(...group);
+				changes.push(`+ svg ${op.id} (${group.length} part${group.length === 1 ? '' : 's'})`);
+				break;
+			}
+			case 'add_macro': {
+				if (op.attach && !s.parts.some((p) => p.id === op.attach!.to)) {
+					return fail(`no part "${op.attach.to}" to attach macro "${op.id}" to`);
+				}
+				let exp: ReturnType<typeof expandMacro>;
+				try {
+					exp = expandMacro(op.kind as MacroKind, op.id, op.params ?? {}, { attach: op.attach, position: op.position });
+				} catch (e) {
+					return fail(e instanceof Error ? e.message : String(e));
+				}
+				for (const p of exp.parts) {
+					if (findPart(p.id) >= 0) return fail(`part "${p.id}" already exists — pick another id prefix`);
+				}
+				s.palette = { ...(s.palette ?? {}), ...exp.palette };
+				const at = op.after ? findPart(op.after) : -1;
+				if (op.after && at < 0) return fail(`no part "${op.after}" to insert after`);
+				if (at >= 0) s.parts.splice(at + 1, 0, ...exp.parts);
+				else s.parts.push(...exp.parts);
+				changes.push(`+ macro ${op.kind} as ${op.id} (${exp.parts.length} parts)`);
 				break;
 			}
 			case 'update_part': {

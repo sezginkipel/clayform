@@ -8,9 +8,7 @@
  * the thin band next to the surface take the sign of the nearest face.
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
-import { fileRoot, userPath } from './files.js';
+import { assetMeta, readAssetBytes, readAssetText, resolveAssetPath } from './fs-io.js';
 import { m4Compose, m4Identity, m4Mul, type M4 } from './math.js';
 
 export interface TriMesh {
@@ -32,13 +30,7 @@ export interface MeshField {
 /* ---------------------------------------------------------------- paths */
 
 export function resolveAsset(src: string): string {
-	// a hosted session reads only inside its workspace
-	if (fileRoot()) return userPath(src);
-	if (isAbsolute(src)) return src;
-	const tries = [resolve(src)];
-	if (process.env.CLAYFORM_WORKSPACE) tries.push(join(resolve(process.env.CLAYFORM_WORKSPACE), src));
-	tries.push(join(resolve('.clayform'), src));
-	return tries.find((p) => existsSync(p)) ?? tries[0];
+	return resolveAssetPath(src);
 }
 
 /* -------------------------------------------------------------- loaders */
@@ -47,12 +39,12 @@ const MAX_MESH_BYTES = 64 * 1024 * 1024;
 
 export function loadTriMesh(path: string): TriMesh {
 	const file = resolveAsset(path);
-	if (!existsSync(file)) throw new Error(`mesh file not found: ${path} (looked in ${file}) — give an absolute path or one relative to where the server runs`);
-	const st = statSync(file);
-	if (st.size > MAX_MESH_BYTES) throw new Error(`mesh file exceeds ${MAX_MESH_BYTES >> 20} MB limit: ${path}`);
+	const meta = assetMeta(file);
+	if (!meta.exists) throw new Error(`mesh file not found: ${path} (looked in ${file}) — give an absolute path or one relative to where the server runs`);
+	if (meta.size > MAX_MESH_BYTES) throw new Error(`mesh file exceeds ${MAX_MESH_BYTES >> 20} MB limit: ${path}`);
 	const lower = file.toLowerCase();
-	if (lower.endsWith('.glb')) return readGlb(new Uint8Array(readFileSync(file)));
-	if (lower.endsWith('.obj')) return readObj(readFileSync(file, 'utf8'));
+	if (lower.endsWith('.glb')) return readGlb(readAssetBytes(file));
+	if (lower.endsWith('.obj')) return readObj(readAssetText(file));
 	throw new Error(`unsupported mesh format for ${path} — use .glb or .obj`);
 }
 
@@ -304,7 +296,7 @@ export function meshTriangles(src: string, size: number | undefined): { position
 
 export function meshField(src: string, size: number | undefined, res: number): MeshField {
 	const file = resolveAsset(src);
-	const key = `${file}|${existsSync(file) ? statSync(file).mtimeMs : 0}|${size ?? ''}|${res}`;
+	const key = `${file}|${assetMeta(file).mtimeMs}|${size ?? ''}|${res}`;
 	const hit = cache.get(key);
 	if (hit) {
 		cache.delete(key);

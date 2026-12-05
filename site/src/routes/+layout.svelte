@@ -83,6 +83,8 @@
 		<a href={REPO} target="_blank" rel="noopener noreferrer">Source</a> ·
 		<a href={`${REPO}/issues`} target="_blank" rel="noopener noreferrer">Issues</a> ·
 		<a href={`${REPO}/blob/main/ROADMAP.md`} target="_blank" rel="noopener noreferrer">Roadmap</a> ·
+		<a href="/api/agent" target="_blank" rel="noopener">Agent API</a> ·
+		<a href="/openapi.json" target="_blank" rel="noopener">OpenAPI</a> ·
 		<a href="/llms.txt" target="_blank" rel="noopener">llms.txt</a> ·
 		<a href="/sitemap.xml" target="_blank" rel="noopener">Sitemap</a>
 	</p>

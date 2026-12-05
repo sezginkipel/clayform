@@ -47,11 +47,17 @@
 				},
 				featureList: [
 					'Model, sculpt, rig and animate 3D assets from declarative JSON parts',
-					'Built-in software renderer with shaded, wireframe, and part-ID views',
-					'Automated geometric critics with self-healing suggested_ops',
-					'Game-ready glTF 2.0 export for Godot, Unity, Unreal Engine, and three.js',
-					'47 verified starter templates and 28 modular parts'
-				]
+					'Browser SDK (@s1444/clayform/browser) + Svelte 5 / React / HTML 3D hero component export',
+					'2D SVG logo & icon to beveled 3D extrusion with automatic hole carving',
+					'8-direction 2.5D isometric sprite sheet + 2D normal map + Godot 4 SpriteFrames baker',
+					'3D Voronoi fracture & damage states + static mesh auto-rigging',
+					'47 verified starter templates, 5 parametric macros, and 28 modular parts'
+				],
+				potentialAction: {
+					'@type': 'ViewAction',
+					name: 'Open Clayform 3D Browser Studio',
+					target: `${SITE_URL}/play`
+				}
 			}
 		]
 	});
@@ -80,19 +86,19 @@
 
 <main id="main">
 	<section class="lead">
-		<p class="eyebrow">Open source · Node library and MCP server · Apache-2.0</p>
-		<h1>Let your agent model, rig and animate in 3D, and see what it made.</h1>
+		<p class="eyebrow">Open source · Node + Browser SDK &amp; MCP server · Apache-2.0</p>
+		<h1>Let your agent model, rig and animate in 3D — for games and the web.</h1>
 		<p class="sub">
-			The agent writes a scene in named parts ("ears on the head, left side"), looks at the renders Clayform draws for it, reads
-			what the critics measured, and exports a rigged, animated glTF for Godot, Unity, Unreal or three.js. No Blender, no GPU.
+			The agent writes a scene in named parts, inspects renders and self-healing critics, and exports rigged glTF for Godot, Unity &amp;
+			Unreal, 8-direction 2.5D sprite sheets, or interactive Svelte &amp; React 3D hero components. No Blender, no GPU.
 		</p>
 		<div class="install">
 			<code aria-label="Install command">{INSTALL}</code>
-			<button type="button" onclick={copy}>{copied ? 'Copied' : 'Copy the command'}</button>
+			<button type="button" data-agent-action="copy-install" onclick={copy}>{copied ? 'Copied' : 'Copy the command'}</button>
 		</div>
 		<p class="then">
 			Then ask for something: <em>"Make a goblin from the biped template, green skin, pointy ears, with a walk cycle."</em>
-			<a href="/play">Open 3D Playground →</a>
+			<a href="/play" data-agent-action="open-playground">Open 3D Studio →</a>
 			<a href="/benchmark">Benchmarks</a>
 			<a href="/docs/getting-started">Getting started</a>
 		</p>
@@ -176,43 +182,43 @@
 	{/if}
 
 	<section class="more" aria-labelledby="more-title">
-		<h2 id="more-title">What else is in the box</h2>
+		<h2 id="more-title">Built for game devs, AI modelers, and web builders</h2>
 		<dl>
 			<div>
-				<dt><a href="/play">3D Playground</a></dt>
-				<dd>Interactive browser 3D viewport: edit scene JSON live, apply 1-click agent ops, inspect sockets, and export <code>.glb</code> client-side.</dd>
+				<dt><a href="/play">Browser SDF Studio</a></dt>
+				<dd>Real-time <code>@s1444/clayform/browser</code> SDF meshing, IK clips, SVG-to-3D extrusion, and Voronoi fracture right in the browser.</dd>
 			</div>
 			<div>
-				<dt><a href="/benchmark">Benchmarks</a></dt>
-				<dd>Reproducible verification across all 47 templates, self-healing critic matrix, and architectural comparison against Blender MCP.</dd>
+				<dt><a href="/docs/mcp-tools#export_web">Web Hero Components</a></dt>
+				<dd>Export interactive Svelte 5, React (<code>.tsx</code>), or Custom Element 3D heroes with <code>cursor-follow</code>, <code>scroll-rotate</code>, and <code>exploded</code> presets.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/critics">Self-healing critics</a></dt>
-				<dd>Floating parts, carves that split a model, detail too thin to mesh, colours that blend, limbs that stretch, and <code>auto_fix</code> ops.</dd>
+				<dt><a href="/docs/cli-and-library">SVG → 3D Extrude</a></dt>
+				<dd>Turn any 2D brand <code>&lt;svg&gt;</code> icon or logo into a beveled, rounded 3D asset with automatic interior hole carving.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/mcp-tools#sync_engine">Live engine sync</a></dt>
-				<dd><code>sync_engine</code> and <code>clayform sync --watch</code> write validated <code>.glb</code> + Godot/Unity/Unreal sidecars directly into your project.</dd>
+				<dt><a href="/docs/mcp-tools#bake_spritesheet">2.5D Sprite + Normal Baker</a></dt>
+				<dd>Bake 8-direction isometric or pixel-art sprite sheets, 2D lighting normal maps (<code>_n.png</code>), and Godot 4 <code>.tres</code> resources on CPU.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/mcp-tools#create_asset_pack">Biome asset packs</a></dt>
-				<dd><code>create_asset_pack</code> builds multi-asset kits sharing a style sheet, one baked texture atlas, and a physics-settled layout.</dd>
+				<dt><a href="/docs/mcp-tools#fracture_scene">Voronoi Fracture &amp; Damage</a></dt>
+				<dd>Generate <code>intact</code>, <code>damaged</code>, and sealed 3D Voronoi <code>destroyed</code> debris chunks with engine convex colliders.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/mcp-tools#generate_part">Hybrid AI + rig bridge</a></dt>
-				<dd><code>generate_part</code> attaches local open-weight (free) or BYOK (<code>meshy</code> / <code>tripo</code>) meshes onto procedural skeletons and sockets.</dd>
+				<dt><a href="/docs/mcp-tools#list_macros">Smart Parametric Macros</a></dt>
+				<dd><code>building</code>, <code>vehicle</code>, <code>foliage</code>, <code>weapon</code>, and <code>modular_wall</code> builders cut agent token usage by ~70%.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/matching-a-reference">Matching a reference</a></dt>
-				<dd>Fit the model to a sketch or photo: a score, an overlay, and which parts are too wide or narrow.</dd>
+				<dt><a href="/docs/mcp-tools#rig_imported_mesh">Static Mesh Auto-Rig</a></dt>
+				<dd>Bind any static <code>.glb</code> or <code>.obj</code> mesh onto a humanoid, quadruped, or vehicle rig with <code>SOCKET_hand</code> and clips.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/parts">Part library</a></dt>
-				<dd>28 ready eyes, ears, horns, wings, wheels, doors and hats, placed with one edit.</dd>
+				<dt><a href="/docs/mcp-tools#sync_engine">Live Engine Sync + GridSnap</a></dt>
+				<dd>Live-sync validated <code>.glb</code> + sidecars into Godot 4, Unity &amp; Unreal, with <code>gridSnap</code> critics for modular tilemaps.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/mcp-tools#hosting-over-http">Hosting</a></dt>
-				<dd>The same tools over HTTP, with a sandboxed workspace per session.</dd>
+				<dt><a href="/benchmark">Verified Benchmarks</a></dt>
+				<dd>47 templates, 28 modular parts, self-healing <code>auto_fix</code> critics, and <code>clayform init-agent</code> for Cursor &amp; Claude Code.</dd>
 			</div>
 		</dl>
 		<p class="source">

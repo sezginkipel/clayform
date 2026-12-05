@@ -284,6 +284,34 @@ export function critique(b: Build): Report {
 	}
 
 	const size: V3 = [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]];
+
+	/* --------------------------------------------------------- grid snap */
+	const snap = c.scene.settings?.gridSnap;
+	if (snap && size[0] > 0 && size[2] > 0) {
+		const tol = Math.max(b.cell * 1.6, snap * 0.03);
+		const targetX = Math.max(snap, Math.round(size[0] / snap) * snap);
+		const targetZ = Math.max(snap, Math.round(size[2] / snap) * snap);
+		// Check dominant horizontal span (or both for square/room tiles)
+		const checkX = size[0] >= snap * 0.65 && Math.abs(size[0] - targetX) > tol;
+		const checkZ = size[2] >= snap * 0.65 && Math.abs(size[2] - targetZ) > tol;
+		if (checkX || checkZ) {
+			const rootPart = b.source.parts.find((p) => !p.attach && !p.parent && (p.op ?? 'add') === 'add');
+			const rawScale = rootPart?.scale;
+			const curScale: [number, number, number] =
+				typeof rawScale === 'number' ? [rawScale, rawScale, rawScale] : rawScale ?? [1, 1, 1];
+			const nextScale: [number, number, number] = [
+				checkX ? +((curScale[0] * targetX) / size[0]).toFixed(4) : curScale[0],
+				curScale[1],
+				checkZ ? +((curScale[2] * targetZ) / size[2]).toFixed(4) : curScale[2]
+			];
+			issues.push({
+				severity: 'warn',
+				code: 'off-grid',
+				message: `footprint ${size[0].toFixed(3)} × ${size[2].toFixed(3)} m misses gridSnap ${snap} m (nearest tile: ${checkX ? targetX.toFixed(2) : size[0].toFixed(2)} × ${checkZ ? targetZ.toFixed(2) : size[2].toFixed(2)} m) — tiles will leave seams or overlap in GridMap/Tilemap`,
+				...(rootPart ? { parts: [rootPart.id], suggested_ops: [{ op: 'update_part', id: rootPart.id, set: { scale: nextScale } }] } : {})
+			});
+		}
+	}
 	return {
 		ok: !issues.some((i) => i.severity === 'error'),
 		issues,

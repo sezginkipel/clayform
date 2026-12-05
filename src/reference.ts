@@ -8,8 +8,9 @@
  * widths differ and which part sits there.
  */
 
-import { readFileSync } from 'node:fs';
 import type { Build } from './core/build.js';
+import { readAssetBytes, resolveAssetPath } from './core/fs-io.js';
+import type { Op } from './core/ops.js';
 import { drawText } from './render/font.js';
 import { encodePng } from './render/png.js';
 import { decodePng, type Rgba } from './render/pngdecode.js';
@@ -262,10 +263,105 @@ export function compareSilhouettes(model: Mask, ref: Mask, partName: (prim: numb
 }
 
 export function fitReference(b: Build, image: Uint8Array | string, view: View = 'front'): Fit {
-	const bytes = typeof image === 'string' ? new Uint8Array(readFileSync(image)) : image;
+	const bytes = typeof image === 'string' ? readAssetBytes(resolveAssetPath(image)) : image;
 	const model = normalize(modelMask(b, view));
 	const ref = register(model, normalize(referenceMask(decodePng(bytes))));
 	return compareSilhouettes(model, ref, (i) => b.compiled.prims[i]?.id ?? String(i));
+}
+
+export interface MultiViewFit {
+	front: Fit;
+	side: Fit;
+	combinedIou: number;
+	suggested_ops: Op[];
+}
+
+/**
+ * Multi-view silhouette fit (front + left/right side): combines X-width ratios from
+ * `front` and Z-depth ratios from `left` to emit concrete `update_part` scale adjustments.
+ */
+export function fitMultiView(
+	b: Build,
+	views: { front: Uint8Array | string; side: Uint8Array | string; sideView?: 'left' | 'right' }
+): MultiViewFit {
+	const sideView = views.sideView ?? 'left';
+	const frontFit = fitReference(b, views.front, 'front');
+	const sideFit = fitReference(b, views.side, sideView);
+
+	const frontBytes = typeof views.front === 'string' ? readAssetBytes(resolveAssetPath(views.front)) : views.front;
+	const sideBytes = typeof views.side === 'string' ? readAssetBytes(resolveAssetPath(views.side)) : views.side;
+
+	const mFront = normalize(modelMask(b, 'front'));
+	const rFront = register(mFront, normalize(referenceMask(decodePng(frontBytes))));
+	const mSide = normalize(modelMask(b, sideView));
+	const rSide = register(mSide, normalize(referenceMask(decodePng(sideBytes))));
+
+	const partWidthRatios = (model: Mask, ref: Mask): Map<string, number> => {
+		const bands = 12;
+		const sums = new Map<string, { m: number; r: number }>();
+		for (let band = 0; band < bands; band++) {
+			const ya = Math.floor((band * model.h) / bands);
+			const yb = Math.floor(((band + 1) * model.h) / bands);
+			let mw = 0, rw = 0;
+			const counts = new Map<number, number>();
+			for (let y = ya; y < yb; y++) {
+				for (let x = 0; x < model.w; x++) {
+					if (model.on[y * model.w + x]) {
+						mw++;
+						const pid = model.ids?.[y * model.w + x] ?? -1;
+						if (pid >= 0) counts.set(pid, (counts.get(pid) ?? 0) + 1);
+					}
+				}
+				for (let x = 0; x < ref.w; x++) if (ref.on[y * ref.w + x]) rw++;
+			}
+			const lead = [...counts.entries()].sort((a, d) => d[1] - a[1])[0];
+			if (!lead || mw < 4 || rw < 4) continue;
+			const prim = b.compiled.prims[lead[0]];
+			if (!prim || prim.twin) continue;
+			const cur = sums.get(prim.partId) ?? { m: 0, r: 0 };
+			cur.m += mw;
+			cur.r += rw;
+			sums.set(prim.partId, cur);
+		}
+		const out = new Map<string, number>();
+		for (const [partId, { m, r }] of sums) {
+			if (m > 0 && r > 0) out.set(partId, Math.max(0.5, Math.min(2.0, r / m)));
+		}
+		return out;
+	};
+
+	const xRatios = partWidthRatios(mFront, rFront);
+	const zRatios = partWidthRatios(mSide, rSide);
+	const allParts = new Set([...xRatios.keys(), ...zRatios.keys()]);
+	const suggested_ops: Op[] = [];
+
+	for (const partId of allParts) {
+		const part = b.source.parts.find((p) => p.id === partId);
+		if (!part) continue;
+		const rx = xRatios.get(partId) ?? 1;
+		const rz = zRatios.get(partId) ?? 1;
+		if (Math.abs(rx - 1) < 0.12 && Math.abs(rz - 1) < 0.12) continue;
+		const cur: [number, number, number] =
+			typeof part.scale === 'number' ? [part.scale, part.scale, part.scale] : part.scale ?? [1, 1, 1];
+		suggested_ops.push({
+			op: 'update_part',
+			id: partId,
+			set: {
+				scale: [
+					+(cur[0] * (Math.abs(rx - 1) >= 0.12 ? rx : 1)).toFixed(3),
+					cur[1],
+					+(cur[2] * (Math.abs(rz - 1) >= 0.12 ? rz : 1)).toFixed(3)
+				]
+			}
+		});
+	}
+
+	return {
+		front: frontFit,
+		side: sideFit,
+		combinedIou: +((frontFit.iou + sideFit.iou) / 2).toFixed(4),
+		suggested_ops
+	};
 }
 
 /** A black-on-white silhouette PNG of the model (useful as a reference for tests and docs). */

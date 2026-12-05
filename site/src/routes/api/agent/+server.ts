@@ -1,0 +1,298 @@
+import type { RequestHandler } from './$types';
+import {
+	applyOps,
+	buildScene,
+	critique,
+	emptyScene,
+	expandMacro,
+	exportWebComponent,
+	extractFixes,
+	getTemplate,
+	LIBRARY,
+	MACROS,
+	parseScene,
+	svgToParts,
+	TEMPLATES,
+	VERSION,
+	type MacroKind,
+	type WebExportFormat,
+	type WebInteractionPreset
+} from '../../../../../src/browser.js';
+import { INSTALL, NPM, REPO, SITE_NAME, SITE_URL } from '$lib/meta';
+
+export const prerender = false;
+
+const CORS_HEADERS = {
+	'content-type': 'application/json; charset=utf-8',
+	'access-control-allow-origin': '*',
+	'access-control-allow-methods': 'GET, POST, OPTIONS',
+	'access-control-allow-headers': 'content-type'
+};
+
+const MCP_TOOLS = [
+	{
+		name: 'list_templates',
+		description: 'List all 47 verified Clayform 3D starter templates with tags and descriptions.',
+		inputSchema: { type: 'object', properties: { tag: { type: 'string' } } }
+	},
+	{
+		name: 'list_macros',
+		description: 'List parametric 3D macro builders (building, vehicle, foliage, weapon, modular_wall).',
+		inputSchema: { type: 'object', properties: {} }
+	},
+	{
+		name: 'expand_macro',
+		description: 'Generate a complete clayform/1 scene from a parametric macro builder and run critics.',
+		inputSchema: {
+			type: 'object',
+			required: ['kind'],
+			properties: {
+				kind: { type: 'string', enum: ['building', 'vehicle', 'foliage', 'weapon', 'modular_wall'] },
+				id: { type: 'string' },
+				params: { type: 'object' }
+			}
+		}
+	},
+	{
+		name: 'svg_to_3d',
+		description: 'Convert 2D <svg> markup or SVG path d="..." into a beveled 3D clayform/1 scene (with automatic hole carving).',
+		inputSchema: {
+			type: 'object',
+			required: ['svg'],
+			properties: {
+				id: { type: 'string' },
+				svg: { type: 'string' },
+				size: { type: 'number' },
+				depth: { type: 'number' },
+				color: { type: 'string' }
+			}
+		}
+	},
+	{
+		name: 'inspect_scene',
+		description: 'Parse, build, and run geometric & readability critics (+ suggested_ops) on a clayform/1 scene or template ID.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				template: { type: 'string' },
+				scene: { type: 'object' },
+				auto_fix: { type: 'boolean' }
+			}
+		}
+	},
+	{
+		name: 'export_web',
+		description: 'Generate a single-file Svelte 5 (.svelte), React (.tsx), or Custom Element (.html) interactive 3D hero component.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				template: { type: 'string' },
+				scene: { type: 'object' },
+				format: { type: 'string', enum: ['svelte', 'react', 'html'] },
+				interaction: { type: 'string', enum: ['cursor-follow', 'scroll-rotate', 'hover-bounce', 'exploded', 'orbit'] }
+			}
+		}
+	}
+];
+
+function executeAction(name: string, args: Record<string, any> = {}): Record<string, unknown> {
+	switch (name) {
+		case 'list_templates': {
+			const tag = typeof args.tag === 'string' ? args.tag.toLowerCase() : '';
+			const items = TEMPLATES.filter((t) => !tag || t.tags.some((x) => x.toLowerCase().includes(tag))).map((t) => ({
+				id: t.id,
+				title: t.title,
+				tags: t.tags,
+				description: t.description,
+				parts: t.scene.parts.length,
+				clips: (t.scene.clips ?? []).map((c) => c.id)
+			}));
+			return { count: items.length, templates: items };
+		}
+		case 'list_macros': {
+			return { macros: MACROS, libraryPartsCount: LIBRARY.length };
+		}
+		case 'expand_macro': {
+			const kind = String(args.kind ?? 'building') as MacroKind;
+			const id = typeof args.id === 'string' && args.id ? args.id : kind;
+			const exp = expandMacro(kind, id, (args.params as Record<string, unknown>) ?? {});
+			const scene = emptyScene(`Macro ${kind}`);
+			scene.palette = exp.palette;
+			scene.parts = exp.parts;
+			const built = buildScene(scene, { resolution: 48 });
+			const report = critique(built);
+			return { scene, report };
+		}
+		case 'svg_to_3d': {
+			if (typeof args.svg !== 'string' || !args.svg.trim()) throw new Error('svg string is required');
+			const id = typeof args.id === 'string' && args.id ? args.id : 'svg_logo';
+			const scene = emptyScene('SVG 3D Model');
+			scene.settings = { resolution: 56, edges: 'sharp' };
+			scene.parts = svgToParts(args.svg, {
+				id,
+				size: typeof args.size === 'number' ? args.size : 0.5,
+				depth: typeof args.depth === 'number' ? args.depth : 0.08,
+				material: { color: typeof args.color === 'string' ? args.color : '#2563eb', roughness: 0.3, metalness: 0.2 }
+			});
+			const built = buildScene(scene, { resolution: 48 });
+			return { scene, report: critique(built) };
+		}
+		case 'inspect_scene': {
+			let targetScene;
+			if (typeof args.template === 'string') {
+				const tpl = getTemplate(args.template);
+				if (!tpl) throw new Error(`Unknown template "${args.template}"`);
+				targetScene = tpl.scene;
+			} else {
+				const parsed = parseScene(args.scene);
+				if (!parsed.ok) throw new Error(parsed.error);
+				targetScene = parsed.scene;
+			}
+			let built = buildScene(targetScene, { resolution: 48 });
+			let report = critique(built);
+			const fixes = extractFixes(report);
+			if (args.auto_fix && fixes.length > 0) {
+				const fixed = applyOps(targetScene, fixes);
+				if (fixed.ok) {
+					targetScene = fixed.scene;
+					built = buildScene(targetScene, { resolution: 48 });
+					report = critique(built);
+				}
+			}
+			return { scene: targetScene, report, suggested_ops: fixes };
+		}
+		case 'export_web': {
+			let targetScene;
+			if (typeof args.template === 'string') {
+				const tpl = getTemplate(args.template);
+				if (!tpl) throw new Error(`Unknown template "${args.template}"`);
+				targetScene = tpl.scene;
+			} else if (args.scene) {
+				const parsed = parseScene(args.scene);
+				if (!parsed.ok) throw new Error(parsed.error);
+				targetScene = parsed.scene;
+			} else {
+				targetScene = getTemplate('robot')!.scene;
+			}
+			const built = buildScene(targetScene, { resolution: 44 });
+			const out = exportWebComponent(built, {
+				format: (args.format as WebExportFormat) ?? 'svelte',
+				interaction: (args.interaction as WebInteractionPreset) ?? 'cursor-follow'
+			});
+			return { format: out.format, filename: out.filename, bytes: out.code.length, code: out.code };
+		}
+		default:
+			throw new Error(`Unknown action/tool "${name}". Available: ${MCP_TOOLS.map((t) => t.name).join(', ')}`);
+	}
+}
+
+export const OPTIONS: RequestHandler = async () => new Response(null, { status: 204, headers: CORS_HEADERS });
+
+export const GET: RequestHandler = async () => {
+	return new Response(
+		JSON.stringify(
+			{
+				name: SITE_NAME,
+				version: VERSION,
+				protocol: ['rest', 'mcp-jsonrpc-2.0'],
+				installLocalMcp: INSTALL,
+				npm: NPM,
+				repository: REPO,
+				browserSdk: '@s1444/clayform/browser',
+				endpoints: {
+					agent: `${SITE_URL}/api/agent`,
+					openapi: `${SITE_URL}/openapi.json`,
+					llms: `${SITE_URL}/llms.txt`,
+					llmsFull: `${SITE_URL}/llms-full.txt`,
+					playground: `${SITE_URL}/play`,
+					benchmarks: `${SITE_URL}/benchmark`
+				},
+				counts: {
+					templates: TEMPLATES.length,
+					libraryParts: LIBRARY.length,
+					macros: MACROS.length
+				},
+				tools: MCP_TOOLS
+			},
+			null,
+			2
+		),
+		{ headers: CORS_HEADERS }
+	);
+};
+
+export const POST: RequestHandler = async ({ request }) => {
+	let body: Record<string, any>;
+	try {
+		body = await request.json();
+	} catch {
+		return new Response(JSON.stringify({ error: 'Invalid JSON body' }), { status: 400, headers: CORS_HEADERS });
+	}
+
+	// MCP JSON-RPC 2.0 mode
+	if (body.jsonrpc === '2.0' && typeof body.method === 'string') {
+		const id = body.id ?? null;
+		try {
+			if (body.method === 'initialize') {
+				return new Response(
+					JSON.stringify({
+						jsonrpc: '2.0',
+						id,
+						result: {
+							protocolVersion: '2024-11-05',
+							capabilities: { tools: {} },
+							serverInfo: { name: 'clayform-edge-agent', version: VERSION }
+						}
+					}),
+					{ headers: CORS_HEADERS }
+				);
+			}
+			if (body.method === 'tools/list') {
+				return new Response(JSON.stringify({ jsonrpc: '2.0', id, result: { tools: MCP_TOOLS } }), { headers: CORS_HEADERS });
+			}
+			if (body.method === 'tools/call') {
+				const toolName = String(body.params?.name ?? '');
+				const toolArgs = (body.params?.arguments as Record<string, any>) ?? {};
+				const out = executeAction(toolName, toolArgs);
+				return new Response(
+					JSON.stringify({
+						jsonrpc: '2.0',
+						id,
+						result: {
+							content: [{ type: 'text', text: JSON.stringify(out, null, 2) }]
+						}
+					}),
+					{ headers: CORS_HEADERS }
+				);
+			}
+			return new Response(
+				JSON.stringify({ jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${body.method}` } }),
+				{ status: 404, headers: CORS_HEADERS }
+			);
+		} catch (e) {
+			return new Response(
+				JSON.stringify({
+					jsonrpc: '2.0',
+					id,
+					result: {
+						isError: true,
+						content: [{ type: 'text', text: e instanceof Error ? e.message : String(e) }]
+					}
+				}),
+				{ headers: CORS_HEADERS }
+			);
+		}
+	}
+
+	// Simple REST mode: { action: "expand_macro", ... }
+	try {
+		const action = String(body.action ?? 'list_templates');
+		const result = executeAction(action, body);
+		return new Response(JSON.stringify({ ok: true, result }, null, 2), { headers: CORS_HEADERS });
+	} catch (e) {
+		return new Response(
+			JSON.stringify({ ok: false, error: e instanceof Error ? e.message : String(e) }),
+			{ status: 400, headers: CORS_HEADERS }
+		);
+	}
+};

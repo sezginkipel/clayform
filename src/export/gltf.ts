@@ -360,7 +360,14 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 		const groups = new Map<string, [number, number, number][]>();
 		for (const m of b.meshes)
 			for (let v = 0; v < m.positions.length / 3; v++) {
-				const owner = opts.collision === 'hull' ? 'model' : m.prim >= 0 ? prims[m.prim].id : prims[m.vertPrim[v]]?.id ?? 'body';
+				const owner =
+					opts.collision === 'hull'
+						? 'model'
+						: m.prim >= 0
+							? prims[m.prim].id
+							: m.name !== 'body'
+								? m.name
+								: prims[m.vertPrim[v]]?.id ?? 'body';
 				const list = groups.get(owner) ?? [];
 				list.push([m.positions[v * 3], m.positions[v * 3 + 1], m.positions[v * 3 + 2]]);
 				groups.set(owner, list);

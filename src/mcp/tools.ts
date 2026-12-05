@@ -24,12 +24,12 @@ import { describe, Workspace } from '../session.js';
 import { TEMPLATES } from '../templates/index.js';
 import { bakeEffect, resolveEffect } from '../vfx/effects.js';
 import { measureBetween, measurePart, measureRatio, partAtPixel } from '../measure.js';
-import { fitReference } from '../reference.js';
+import { fitReference, fitMultiView } from '../reference.js';
 import { findLibraryParts } from '../library/parts.js';
 import { critiqueLayout, describeLayout, mergeBuilds } from '../layout.js';
 import type { Build } from '../core/build.js';
 import { userPath } from '../core/files.js';
-import { resolveAsset } from '../core/meshload.js';
+import { loadTriMesh, resolveAsset } from '../core/meshload.js';
 import { buildSceneAsync } from '../core/parallel.js';
 import { renderTiles } from '../render/views.js';
 import { drawText } from '../render/font.js';
@@ -40,6 +40,11 @@ import { Scene } from '../core/schema.js';
 import { generate3DMesh } from '../geometry/provider.js';
 import { syncToEngineProject, type TargetEngine } from '../export/engine-sync.js';
 import { buildAssetPack, type AssetPackSpec } from '../pack.js';
+import { MACROS } from '../macros.js';
+import { exportWebComponent, type WebExportFormat, type WebInteractionPreset } from '../export/web.js';
+import { bakeSpriteSheet, type SpriteDirections } from '../export/spritesheet.js';
+import { generateDamageStates } from '../fracture.js';
+import { rigImportedMesh, type AutoRigArchetype } from '../anim/autorig-mesh.js';
 
 export type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 export interface Result {
@@ -241,10 +246,25 @@ export class Tools {
 		});
 	}
 
-	compareReference(args: { scene: string; image: string; view?: unknown }): Promise<Result> {
+	compareReference(args: { scene: string; image: string; side_image?: string; view?: unknown }): Promise<Result> {
 		return wrap(async () => {
-			const view = parseViews([args.view ?? 'front'])![0];
 			const b = await this.ws.buildAsync(args.scene);
+			if (args.side_image) {
+				const mv = fitMultiView(b, { front: resolveAsset(args.image), side: resolveAsset(args.side_image) });
+				const opsNote = mv.suggested_ops.length
+					? `\nsuggested_ops (${mv.suggested_ops.length}):\n${JSON.stringify(mv.suggested_ops, null, 2)}`
+					: '\nsuggested_ops: none (front & side proportions agree within 12%)';
+				return {
+					content: [
+						png(mv.front.overlay),
+						png(mv.side.overlay),
+						text(
+							`multi-view fit — combined IoU ${mv.combinedIou.toFixed(2)} (front ${mv.front.iou.toFixed(2)}, left ${mv.side.iou.toFixed(2)})\nfront:\n${mv.front.advice.map((a) => '• ' + a).join('\n')}\nside:\n${mv.side.advice.map((a) => '• ' + a).join('\n')}${opsNote}`
+						)
+					]
+				};
+			}
+			const view = parseViews([args.view ?? 'front'])![0];
 			const fit = fitReference(b, resolveAsset(args.image), view);
 			return {
 				content: [
@@ -568,6 +588,201 @@ export class Tools {
 					png(summary.previewPng),
 					text(
 						`built asset pack "${summary.name}" in ${summary.dir}\nshared atlas: ${summary.atlasSize}px (${(summary.atlasCoverage * 100).toFixed(1)}% coverage)\nsettled pack layout: ${summary.layoutGlbPath}\nassets (${summary.assets.length}):\n${lines.join('\n')}`
+					)
+				]
+			};
+		});
+	}
+
+	listMacros(): Promise<Result> {
+		return wrap(async () => {
+			const lines = MACROS.map(
+				(m) =>
+					`• ${m.kind}: ${m.summary}\n  params: ${Object.entries(m.params)
+						.map(([k, v]) => `${k} (${v})`)
+						.join('; ')}`
+			);
+			return {
+				content: [
+					text(
+						`Parametric Macro Builders (use in edit via { "op": "add_macro", "kind": "...", "id": "...", "params": {...} }):\n\n${lines.join('\n\n')}`
+					)
+				]
+			};
+		});
+	}
+
+	exportWeb(args: {
+		scene: string;
+		format?: WebExportFormat;
+		interaction?: WebInteractionPreset;
+		component_name?: string;
+		clip?: string;
+		background?: string;
+		auto_rotate?: number;
+		embed_glb?: boolean;
+		triangles?: number;
+		shading?: Shading;
+		outline?: number;
+		path?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const full = await this.ws.buildAsync(args.scene);
+			const simplified = await simplifyBuild(full, args.triangles ? { triangles: args.triangles } : {});
+			const res = exportWebComponent(simplified, {
+				format: args.format ?? 'html',
+				interaction: args.interaction ?? 'cursor-follow',
+				componentName: args.component_name,
+				clip: args.clip,
+				background: args.background,
+				autoRotate: args.auto_rotate,
+				embedGlb: args.embed_glb !== false,
+				glbOptions: {
+					...(args.shading ? { shading: args.shading } : {}),
+					...(args.outline ? { outline: args.outline } : {})
+				}
+			});
+			const out = args.path ? userPath(args.path) : resolve(`${this.ws.exportsDir()}/${res.filename}`);
+			mkdirSync(dirname(out), { recursive: true });
+			writeFileSync(out, res.code, 'utf8');
+			if (args.embed_glb === false) {
+				const glbOut = out.replace(/\.(svelte|tsx|html)$/i, '.glb');
+				writeFileSync(glbOut, res.glbBytes);
+			}
+			return {
+				content: [
+					text(
+						`exported ${res.format.toUpperCase()} interactive 3D hero component → ${out} (${(res.code.length / 1024).toFixed(1)} KB, interaction: ${args.interaction ?? 'cursor-follow'})`
+					)
+				]
+			};
+		});
+	}
+
+	bakeSpritesheet(args: {
+		scene: string;
+		clips?: string[];
+		frames?: number;
+		directions?: SpriteDirections;
+		tile_size?: number;
+		pitch?: number;
+		ortho?: boolean;
+		pixel_art?: boolean;
+		color_levels?: number;
+		outline?: boolean;
+		normal_map?: boolean;
+		dir?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const b = await this.ws.buildAsync(args.scene);
+			const res = bakeSpriteSheet(b, {
+				clips: args.clips,
+				frames: args.frames,
+				directions: args.directions ?? 8,
+				tileSize: args.tile_size ?? 64,
+				pitch: args.pitch ?? 30,
+				ortho: args.ortho !== false,
+				pixelArt: args.pixel_art,
+				colorLevels: args.color_levels,
+				outline: args.outline,
+				normalMap: args.normal_map !== false
+			});
+			const outDir = args.dir ? userPath(args.dir) : resolve(`${this.ws.exportsDir()}/${args.scene}-sprites`);
+			mkdirSync(outDir, { recursive: true });
+			const sheetPath = resolve(outDir, 'spritesheet.png');
+			const jsonPath = resolve(outDir, 'spritesheet.json');
+			const tresPath = resolve(outDir, 'spritesheet.tres');
+			writeFileSync(sheetPath, res.png);
+			writeFileSync(jsonPath, JSON.stringify(res.atlasJson, null, 2), 'utf8');
+			writeFileSync(tresPath, res.godotTres, 'utf8');
+			let normalPath = '';
+			if (res.normalPng) {
+				normalPath = resolve(outDir, 'spritesheet_n.png');
+				writeFileSync(normalPath, res.normalPng);
+			}
+			const blocks: Content[] = [png(res.png)];
+			if (res.normalPng) blocks.push(png(res.normalPng));
+			blocks.push(
+				text(
+					`baked ${args.directions ?? 8}-direction sprite sheet (${res.width}×${res.height}px, ${res.frames.length} tiles at ${res.tileSize}px) → ${outDir}\nfiles: spritesheet.png${normalPath ? ', spritesheet_n.png (2D normal map)' : ''}, spritesheet.json, spritesheet.tres (Godot 4 SpriteFrames)`
+				)
+			);
+			return { content: blocks };
+		});
+	}
+
+	fractureScene(args: {
+		scene: string;
+		chunks?: number;
+		severity?: number;
+		seed?: number;
+		engine?: 'godot' | 'unity' | 'unreal' | 'plain';
+		dir?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const src = this.ws.get(args.scene);
+			const states = generateDamageStates(src, {
+				chunks: args.chunks ?? 6,
+				severity: args.severity ?? 0.5,
+				seed: args.seed ?? 42
+			});
+			const naming = args.engine ?? 'godot';
+			const outDir = args.dir ? userPath(args.dir) : resolve(`${this.ws.exportsDir()}/${args.scene}-damage`);
+			mkdirSync(outDir, { recursive: true });
+
+			const intactGlb = exportGlb(await simplifyBuild(states.intact), { collision: 'parts', naming });
+			const damagedGlb = exportGlb(await simplifyBuild(states.damaged), { collision: 'parts', naming });
+			const destroyedGlb = exportGlb(states.destroyed, { collision: 'parts', naming, rig: false });
+
+			writeFileSync(resolve(outDir, `${args.scene}_intact.glb`), intactGlb.glb);
+			writeFileSync(resolve(outDir, `${args.scene}_damaged.glb`), damagedGlb.glb);
+			writeFileSync(resolve(outDir, `${args.scene}_destroyed.glb`), destroyedGlb.glb);
+
+			const preview = renderSheet(states.destroyed, { views: ['three_quarter', 'top'], size: 320 });
+			return {
+				content: [
+					png(preview.png),
+					text(
+						`exported 3 destructible states for "${args.scene}" → ${outDir}\n• ${args.scene}_intact.glb (${intactGlb.stats.triangles} tris)\n• ${args.scene}_damaged.glb (${damagedGlb.stats.triangles} tris)\n• ${args.scene}_destroyed.glb (${states.destroyed.meshes.length} Voronoi debris chunks · ${destroyedGlb.stats.colliders} convex colliders for ${naming})`
+					)
+				]
+			};
+		});
+	}
+
+	rigImportedMeshTool(args: {
+		mesh_path: string;
+		name?: string;
+		archetype?: AutoRigArchetype;
+		target_size?: number;
+		color?: string;
+		skeleton?: SkeletonNaming;
+		path?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const triMesh = loadTriMesh(args.mesh_path);
+			const rigged = rigImportedMesh(triMesh, {
+				name: args.name ?? 'RiggedCharacter',
+				archetype: args.archetype ?? 'biped',
+				targetSize: args.target_size,
+				color: args.color
+			});
+			const exported = exportGlb(rigged, {
+				rig: true,
+				skeleton: args.skeleton ?? 'parts'
+			});
+			const stem = (args.name ?? 'rigged_mesh').toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
+			const out = args.path ? userPath(args.path) : resolve(`${this.ws.exportsDir()}/${stem}.glb`);
+			mkdirSync(dirname(out), { recursive: true });
+			writeFileSync(out, exported.glb);
+
+			const firstClip = rigged.compiled.scene.clips?.[1]?.id ?? rigged.compiled.scene.clips?.[0]?.id ?? 'walk';
+			const strip = renderClipStrip(rigged, firstClip, { frames: 5, view: 'left' });
+			return {
+				content: [
+					png(strip.png),
+					text(
+						`auto-rigged static mesh "${args.mesh_path}" (${args.archetype ?? 'biped'}, skeleton: ${args.skeleton ?? 'parts'}) → ${out}\njoints: ${exported.stats.joints} · animations: ${exported.stats.animations} · sockets: ${exported.stats.sockets} · triangles: ${exported.stats.triangles.toLocaleString('en')}`
 					)
 				]
 			};

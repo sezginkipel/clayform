@@ -5,8 +5,8 @@
  * restyles the pack, and critics flag scenes that drift from it.
  */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
 import { z } from 'zod';
+import { assetMeta, readAssetText } from './fs-io.js';
 import { resolveAsset } from './meshload.js';
 import { hexToRgb } from './math.js';
 import type { Scene } from './schema.js';
@@ -42,13 +42,14 @@ const cache = new Map<string, Style>();
 export function loadStyle(ref: string | Style): Style {
 	if (typeof ref !== 'string') return ref;
 	const file = resolveAsset(ref);
-	if (!existsSync(file)) throw new Error(`style file not found: ${ref} (looked in ${file})`);
-	const key = `${file}|${statSync(file).mtimeMs}`;
+	const meta = assetMeta(file);
+	if (!meta.exists) throw new Error(`style file not found: ${ref} (looked in ${file})`);
+	const key = `${file}|${meta.mtimeMs}`;
 	const hit = cache.get(key);
 	if (hit) return hit;
 	let raw: unknown;
 	try {
-		raw = JSON.parse(readFileSync(file, 'utf8'));
+		raw = JSON.parse(readAssetText(file));
 	} catch (e) {
 		throw new Error(`style ${ref} is not valid JSON: ${(e as Error).message}`);
 	}
