@@ -5,7 +5,24 @@
  */
 
 import { z } from 'zod';
-import { Anchor, Clip, Color, Effect, FORMAT, Id as PartId, Material, Part, Scene, Sculpt, Settings, formatZodError, parseScene, type Scene as SceneT } from './schema.js';
+import {
+	Anchor,
+	Clip,
+	Color,
+	Effect,
+	FORMAT,
+	Id as PartId,
+	Material,
+	Part,
+	Scene,
+	SceneCamera,
+	SceneLight,
+	Sculpt,
+	Settings,
+	formatZodError,
+	parseScene,
+	type Scene as SceneT
+} from './schema.js';
 import { expandLibraryPart } from '../library/parts.js';
 import { svgToParts } from '../svg.js';
 import { expandMacro, type MacroKind } from '../macros.js';
@@ -63,6 +80,12 @@ export const Op = z.discriminatedUnion('op', [
 	z.strictObject({ op: z.literal('add_effect'), effect: Effect }),
 	z.strictObject({ op: z.literal('update_effect'), id: Id, set: Patch }),
 	z.strictObject({ op: z.literal('remove_effect'), id: Id }),
+	z.strictObject({ op: z.literal('add_light'), light: SceneLight }),
+	z.strictObject({ op: z.literal('remove_light'), id: Id }),
+	z.strictObject({ op: z.literal('set_lights'), lights: z.array(SceneLight).max(16) }),
+	z.strictObject({ op: z.literal('add_camera'), camera: SceneCamera }),
+	z.strictObject({ op: z.literal('remove_camera'), id: Id }),
+	z.strictObject({ op: z.literal('set_cameras'), cameras: z.array(SceneCamera).max(16) }),
 	z.strictObject({ op: z.literal('set_settings'), set: Settings.partial() }),
 	z.strictObject({ op: z.literal('set_palette'), set: z.record(z.string(), z.union([z.string(), z.null()])) }),
 	z.strictObject({
@@ -236,6 +259,8 @@ export function applyOps(scene: SceneT, ops: unknown[]): OpResult {
 				for (const p of s.parts) {
 					if (p.attach?.to === op.id) p.attach.to = op.to;
 					if (p.parent === op.id) p.parent = op.to;
+					if (p.wrap?.onto === op.id) p.wrap.onto = op.to;
+					if (p.scatter?.on === op.id) p.scatter.on = op.to;
 				}
 				for (const sc of s.sculpts ?? []) {
 					if (sc.at && 'to' in sc.at && sc.at.to === op.id) sc.at.to = op.to;
@@ -280,8 +305,19 @@ export function applyOps(scene: SceneT, ops: unknown[]): OpResult {
 			}
 			case 'remove_sculpt':
 			case 'remove_clip':
-			case 'remove_effect': {
-				const key = op.op === 'remove_sculpt' ? 'sculpts' : op.op === 'remove_clip' ? 'clips' : 'effects';
+			case 'remove_effect':
+			case 'remove_light':
+			case 'remove_camera': {
+				const key =
+					op.op === 'remove_sculpt'
+						? 'sculpts'
+						: op.op === 'remove_clip'
+							? 'clips'
+							: op.op === 'remove_effect'
+								? 'effects'
+								: op.op === 'remove_light'
+									? 'lights'
+									: 'cameras';
 				const list = (s[key] ?? []) as unknown as { id: string }[];
 				if (!list.some((x) => x.id === op.id)) return fail(`no ${key.slice(0, -1)} "${op.id}"`);
 				(s as unknown as Record<string, unknown>)[key] = list.filter((x) => x.id !== op.id);
@@ -300,6 +336,30 @@ export function applyOps(scene: SceneT, ops: unknown[]): OpResult {
 				if (s.effects.some((x) => x.id === op.effect.id)) return fail(`effect "${op.effect.id}" exists`);
 				s.effects.push(op.effect);
 				changes.push(`+ effect ${op.effect.id}`);
+				break;
+			}
+			case 'add_light': {
+				s.lights ??= [];
+				if (s.lights.some((x) => x.id === op.light.id)) return fail(`light "${op.light.id}" exists`);
+				s.lights.push(op.light);
+				changes.push(`+ light ${op.light.id}`);
+				break;
+			}
+			case 'set_lights': {
+				s.lights = op.lights;
+				changes.push(`~ lights (${op.lights.length})`);
+				break;
+			}
+			case 'add_camera': {
+				s.cameras ??= [];
+				if (s.cameras.some((x) => x.id === op.camera.id)) return fail(`camera "${op.camera.id}" exists`);
+				s.cameras.push(op.camera);
+				changes.push(`+ camera ${op.camera.id}`);
+				break;
+			}
+			case 'set_cameras': {
+				s.cameras = op.cameras;
+				changes.push(`~ cameras (${op.cameras.length})`);
 				break;
 			}
 			case 'set_settings': {

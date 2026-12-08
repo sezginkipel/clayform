@@ -21,6 +21,8 @@ Conventions: meters, +Y up, the model faces +Z, the model's left is +X, rotation
 | `expressions` | object[] | faces the model can make, exported as morph targets; clips blink, talk and show them |
 | `clips` | object[] | animations; the rig is built automatically |
 | `effects` | object[] | particle effects baked to flipbooks |
+| `lights` | object[] | punctual lights exported into glTF via KHR_lights_punctual and rendered in beauty / studio views |
+| `cameras` | object[] | framed glTF cameras exported into the scene graph |
 
 ## Settings
 
@@ -34,6 +36,8 @@ Conventions: meters, +Y up, the model faces +Z, the model's left is +X, rotation
 | `gridSnap` | number (>0, ≤64) | modular tile step in meters (e.g. 1 or 2); critics check that the horizontal footprint snaps to multiples of this step for Godot GridMap / Unity Tilemap |
 | `ao` | boolean | compute ambient occlusion into vertex shading (default true) |
 | `edges` | `soft` · `sharp` | soft (default) rounds edges to the cell size, good for organic shapes; sharp keeps real corners and edges (crates, blades, buildings, robots) |
+| `skinning` | `blend` · `smooth` | blend (default): weights within seam blend radius; smooth: heat-diffusion multi-bone skinning across connected limb/spine joints |
+| `uvMode` | `charts` · `conformal` | charts (default): fast 6-axis planar projection; conformal: harmonic LSCM seam unwrapping for low-distortion curved textures |
 | `rig` | `auto` · `none` | auto: skeleton from parts when clips exist |
 
 ## Part
@@ -52,13 +56,20 @@ Conventions: meters, +Y up, the model faces +Z, the model's left is +X, rotation
 | `op` | `add` · `carve` · `intersect` | add (default) merges, carve cuts away, intersect keeps only the overlap |
 | `only` | string or string[] | carve/intersect: cut only these parts (and their mirror twins) instead of everything listed before — a window through one wall, a roof clipped to its own box |
 | `blend` | number (≥0, ≤1) | smooth merge radius in meters with everything before it; 0 = hard seam |
-| `cloth` | object | flutter: a separate part (a sheet: flag, cape, sail, banner) ripples in every clip, baked as four morph targets |
+| `chamfer` | number (≥0, ≤0.5) | hard-surface 45° bevel width in meters along Boolean add/carve/intersect seams |
+| `edges` | `auto` · `soft` · `sharp` | per-part hard-surface override: sharp keeps crisp CAD corners on this part even when the rest of the character is soft |
+| `creaseAngle` | number (≥5, ≤120) | dihedral angle threshold in degrees for splitting sharp normals on this part (default 40) |
+| `cloth` | object | flutter & collision drape: a separate part (a sheet: flag, cape, sail, banner) ripples in every clip, baked as morph targets |
 | `curve` | number (≥-2, ≤2) | bend the part along its local X: both ends rise this many meters above the middle (a smiling mouth, an arched brow, a banana); negative drops them |
+| `wrap` | object | shrinkwrap this part (or curve array) onto another part's SDF surface |
+| `fur` | object | sprout procedural hair, fur, or grass cards/strands across this part's surface |
+| `decals` | object[] | projected PNG image decals / logos stamped onto this part |
+| `ik` | object | inverse-kinematics pole vector and axial twist settings for limb chains |
 | `material` | object | see Material |
 | `pattern` | object | see Pattern |
 | `detail` | object | see Detail |
 | `mirror` | boolean | add a mirrored twin across X (id + ".m") |
-| `repeat` | object | copies of this part and everything on it: window grids, fence posts, stairs, spokes, columns around a tower (ids id.2, id.3 …) |
+| `repeat` | object | copies of this part and everything on it: window grids, fence posts, stairs, spokes, columns, or curve arrays along a 3D path (ids id.2, id.3 …) |
 | `scatter` | object | spread copies of this part over another part's surface: spikes on a back, rivets, flowers and rocks on terrain, moss on a roof |
 | `separate` | boolean | mesh on its own instead of fusing into the body (wheels, props that spin, held items) |
 | `pivot` | `center` · `top` · `bottom` · `front` · `back` · `left` · `right` · `attach` or [number, number, number] | joint location for animation; default: attach point, else top for legs/arms, else center |
@@ -118,7 +129,32 @@ A target can also be `{ "point": [x, y, z] }` in world space.
 | `metalness` | number (≥0, ≤1) | 0 = dielectric (default), 1 = metal |
 | `emissive` | string | glow color |
 | `emissiveStrength` | number (≥0, ≤20) | glow multiplier (default 1; >1 exports KHR_materials_emissive_strength) |
+| `opacity` | number (≥0, ≤1) | alpha opacity 0..1 (default 1; <1 exports glTF alphaMode BLEND) |
+| `transmission` | number (≥0, ≤1) | physical refractive glass/water transmission 0..1 (exports KHR_materials_transmission) |
+| `ior` | number (≥1, ≤2.6) | index of refraction (water 1.333, glass 1.52, crystal 2.15; exports KHR_materials_ior) |
+| `thickness` | number (≥0, ≤5) | volumetric glass/liquid thickness in meters (exports KHR_materials_volume) |
+| `attenuationColor` | string | absorption tint inside volumetric glass/liquid |
+| `clearcoat` | number (≥0, ≤1) | lacquer / car-paint / wet clearcoat layer 0..1 (exports KHR_materials_clearcoat) |
+| `clearcoatRoughness` | number (≥0, ≤1) | roughness of the clearcoat layer 0..1 (default 0.04) |
+| `sheen` | number (≥0, ≤1) | velvet / microfiber grazing sheen 0..1 (exports KHR_materials_sheen) |
+| `sheenColor` | string | sheen tint color |
+| `iridescence` | number (≥0, ≤1) | thin-film soap/visor/crystal iridescence 0..1 (exports KHR_materials_iridescence) |
+| `weathering` | object | procedural SDF curvature edge-wear, cavity dirt, and top-down moss/dust |
 | `preset` | object | a named surface: the colour becomes that material, with its grooves and, in textured exports, its relief and shine |
+
+### Weathering (`material.weathering`)
+
+| field | type | meaning |
+|---|---|---|
+| `edgeWear` | number (≥0, ≤1) | 0..1 convex curvature wear exposing bright/scuffed edges |
+| `wearColor` | string | edge wear color (default brighter/metallic base) |
+| `wearRoughness` | number (≥0, ≤1) | roughness on worn edges |
+| `wearMetalness` | number (≥0, ≤1) | metalness on worn edges |
+| `cavityDirt` | number (≥0, ≤1) | 0..1 dirt/grime accumulated in concave crevices and occluded cavities |
+| `dirtColor` | string | crevice dirt color (default dark earth #2b241e) |
+| `dirtRoughness` | number (≥0, ≤1) | roughness inside dirty crevices (default 0.94) |
+| `moss` | number (≥0, ≤1) | 0..1 top-down moss/dust/snow layer on upward-facing normals |
+| `mossColor` | string | top-down layer color (default moss #4a6b34) |
 
 ### Pattern
 
@@ -137,16 +173,57 @@ A target can also be `{ "point": [x, y, z] }` in world space.
 | `amount` **required** | number (≥0, ≤0.5) | surface displacement in meters (rock, bark, lumps) |
 | `scale` **required** | number (>0) | feature size in meters |
 
+### Decal (`part.decals[]`)
+
+| field | type | meaning |
+|---|---|---|
+| `src` **required** | string | PNG path, memory asset name, or data:image/png;base64,... projected onto this part |
+| `side` **required** | `top` · `bottom` · `front` · `back` · `left` · `right` · `center` | which face of the part to project the image onto (front, top, left, right, back, bottom) |
+| `offset` | [number (≥-1, ≤1), number (≥-1, ≤1)] | slide across the face in -1..1 |
+| `size` | number (>0) or [number (>0), number (>0)] | width (or [width, height]) in meters on the surface |
+| `rotation` | number (≥-360, ≤360) | in-plane rotation in degrees |
+| `opacity` | number (≥0, ≤1) | decal opacity 0..1 (default 1) |
+
+### Fur (`part.fur`)
+
+| field | type | meaning |
+|---|---|---|
+| `count` **required** | integer (≥1, ≤4000) | number of hair/fur/grass cards or strands sprouted across this part |
+| `length` **required** | number (>0, ≤4) | strand length in meters |
+| `width` | number (>0, ≤1) | base ribbon/card width in meters (default 0.18 × length) |
+| `taper` | number (≥0, ≤1) | tip narrowing 0..1 (1 = pointed tip, default 0.85) |
+| `curl` | number (≥0, ≤3) | helical wave/curl amount along each strand (default 0.2) |
+| `gravity` | number (≥-2, ≤2) | downward droop factor (default 0.35; negative bends upward like flames/crests) |
+| `color` | string | root color (default inherits part material color) |
+| `tipColor` | string | tip gradient color (default slightly lighter than root) |
+| `where` | `up` · `all` | up: top/mane surfaces; all (default): entire part surface |
+| `seed` | integer (≥-9007199254740991, ≤9007199254740991) |  |
+
+### Shrinkwrap (`part.wrap`)
+
+| field | type | meaning |
+|---|---|---|
+| `onto` **required** | string | target part id whose SDF surface this part (or curve array) shrinkwraps onto |
+| `offset` | number (≥-1, ≤1) | clearance above the target surface in meters (default 0 = flush) |
+| `align` | boolean | rotate the part so its local +Y follows the target surface normal (default true) |
+
+### IK Config (`part.ik`)
+
+| field | type | meaning |
+|---|---|---|
+| `pole` | [number, number, number] | world-space IK pole target vector steering knee/elbow bend direction (e.g. [0, 0.5, 1] for knees forward) |
+| `twist` | number (≥0, ≤1) | forearm/thigh axial twist distribution 0..1 (default 0.5) |
+
 ## Sculpt
 
 | field | type | meaning |
 |---|---|---|
 | `id` **required** | string | unique sculpt id |
-| `kind` **required** | `inflate` · `dent` · `flatten` · `crease` · `noise` | inflate/dent push out/in, flatten cuts a plane, crease cuts a groove from at to to, noise roughens |
+| `kind` **required** | `inflate` · `dent` · `flatten` · `crease` · `noise` · `chamfer` · `panel_line` | inflate/dent push out/in, flatten cuts a plane, crease cuts a soft groove, panel_line cuts a crisp hard-surface CAD seam from at to to, chamfer bevels an edge from at to to, noise roughens |
 | `at` | Anchor or { point: [x, y, z] } | where; required except for a global noise |
-| `to` | Anchor or { point: [x, y, z] } | crease end point |
+| `to` | Anchor or { point: [x, y, z] } | crease / panel_line / chamfer end point |
 | `radius` **required** | number (>0) | area of influence in meters |
-| `amount` **required** | number (≥0, ≤1) | meters: push for inflate/dent/noise, groove depth for crease, how deep flatten cuts |
+| `amount` **required** | number (≥0, ≤1) | meters: push for inflate/dent/noise, groove depth for crease/panel_line, how deep flatten/chamfer cuts |
 | `normal` | [number, number, number] | flatten plane normal; default: the surface normal at `at` |
 | `scale` | number (>0) | noise feature size |
 | `mirror` | boolean | also apply at the mirrored position across X |
@@ -214,3 +291,30 @@ Clip types: `idle`, `walk`, `run`, `hop`, `fly`, `swim`, `drive`, `spin`, `hover
 | `at` | Anchor or { point: [x, y, z] } | where it sits on the model (preview only) |
 
 Presets: `fire`, `smoke`, `sparks`, `magic`, `explosion`, `dust`, `snow`, `rain`, `bubbles`, `heal`.
+
+## Light (`scene.lights[]`, `KHR_lights_punctual`)
+
+| field | type | meaning |
+|---|---|---|
+| `id` **required** | string | light id, exported via KHR_lights_punctual |
+| `type` **required** | `directional` · `point` · `spot` | punctual light kind |
+| `color` | string | light color (default #ffffff) |
+| `intensity` | number (≥0, ≤100000) | luminous intensity (candela for point/spot, lux for directional; default 2.5) |
+| `position` | [number, number, number] | world position in meters (default [2, 3, 2]) |
+| `target` | [number, number, number] | world point directional/spot lights aim toward (default [0, 0.5, 0]) |
+| `range` | number (>0) | cutoff distance in meters for point/spot lights |
+| `innerConeAngle` | number (≥0, ≤89) | spot inner cone half-angle in degrees (default 20) |
+| `outerConeAngle` | number (≥1, ≤90) | spot outer cone half-angle in degrees (default 38) |
+
+## Camera (`scene.cameras[]`)
+
+| field | type | meaning |
+|---|---|---|
+| `id` **required** | string | camera id, exported as a glTF camera node |
+| `type` | `perspective` · `orthographic` | projection mode (default perspective) |
+| `position` **required** | [number, number, number] | camera eye position in meters |
+| `target` | [number, number, number] | look-at target in meters (default [0, 0.5, 0]) |
+| `fov` | number (≥5, ≤150) | vertical field of view in degrees for perspective cameras (default 38) |
+| `zoom` | number (>0) | half-height magnification in meters for orthographic cameras (default 1.0) |
+| `near` | number (>0) | near clip plane in meters (default 0.01) |
+| `far` | number (>0) | far clip plane in meters (default 100) |

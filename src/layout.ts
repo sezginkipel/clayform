@@ -9,9 +9,20 @@ import { settleItems, type Settled } from './settle.js';
 import { z } from 'zod';
 import { buildScene, type Build, type MeshData } from './core/build.js';
 import { bodyField, type Compiled, type Prim } from './core/compile.js';
-import { m4Compose, m4Invert, qEuler, rng, type M4, type V3 } from './core/math.js';
-import { FORMAT, Id, formatZodError, type Scene } from './core/schema.js';
+import { m4Compose, m4Invert, qEuler, qNormalize, rng, srgbToLinear, type M4, type V3 } from './core/math.js';
+import { FORMAT, Id, SceneCamera, SceneLight, formatZodError, type Scene } from './core/schema.js';
 import type { Issue } from './critic/critics.js';
+import {
+	BinWriter,
+	GLTF_ARRAY_BUFFER,
+	GLTF_ELEMENT_ARRAY_BUFFER,
+	GLTF_FLOAT,
+	GLTF_UINT,
+	GLTF_USHORT,
+	appendGltfLightsAndCameras,
+	packGlb
+} from './export/gltf.js';
+import { VERSION } from './version.js';
 
 const num = z.number().finite();
 
@@ -46,7 +57,9 @@ export const Layout = z.strictObject({
 	name: z.string().min(1).max(80),
 	items: z.array(Placement).max(1000).optional(),
 	patterns: z.array(Pattern).max(64).optional(),
-	settle: z.boolean().optional().describe('drop every item straight down until it rests on the ground or on another item, so nothing floats or passes through (items do not tip or slide)')
+	settle: z.boolean().optional().describe('drop every item straight down until it rests on the ground or on another item, so nothing floats or passes through (items do not tip or slide)'),
+	lights: z.array(SceneLight).max(16).optional().describe('punctual lights exported via KHR_lights_punctual'),
+	cameras: z.array(SceneCamera).max(16).optional().describe('framed glTF cameras exported into the layout scene graph')
 });
 export type Layout = z.infer<typeof Layout>;
 
@@ -271,4 +284,237 @@ function settleLine(st: Settled[]): string {
 	const moved = st.filter((s) => Math.abs(s.to - s.from) > 0.005);
 	const tips = st.filter((s) => s.tips);
 	return `settled: ${moved.length} of ${st.length} items moved; ${onItems.length ? onItems.map((s) => `${s.id} on ${s.on}`).join(', ') : 'all on the ground'}${tips.length ? `; would tip: ${tips.map((s) => s.id).join(', ')}` : ''}`;
+}
+
+export interface InstancedLayoutGlbResult {
+	glb: Uint8Array;
+	json: Record<string, unknown>;
+	stats: {
+		uniqueScenes: number;
+		instances: number;
+		meshes: number;
+		nodes: number;
+		materials: number;
+		bytes: number;
+	};
+}
+
+/**
+ * Export a multi-object `LayoutBuild` as an instanced glTF 2.0 `.glb` scene graph:
+ * each distinct scene's meshes are written ONCE to the binary buffer, and each placed
+ * item becomes a lightweight transform node (`translation`, `rotation`, `scale`, `mesh`),
+ * plus optional `KHR_lights_punctual` lights and `cameras`.
+ */
+export function exportLayoutInstancedGlb(
+	lb: LayoutBuild,
+	opts: { bakeAo?: boolean; lights?: z.infer<typeof SceneLight>[]; cameras?: z.infer<typeof SceneCamera>[] } = {}
+): InstancedLayoutGlbResult {
+	const bakeAo = opts.bakeAo ?? true;
+	const w = new BinWriter();
+	const materials: Record<string, unknown>[] = [];
+	const matIndex = new Map<string, number>();
+	const extensionsUsed = new Set<string>();
+	const meshes: Record<string, unknown>[] = [];
+	const nodes: Record<string, unknown>[] = [];
+	const sceneNodes: number[] = [];
+
+	const taken = new Set<string>();
+	const safeName = (raw: string) => {
+		const base = raw.replace(/[^A-Za-z0-9_-]/g, '_') || 'node';
+		let nm = base;
+		let k = 2;
+		while (taken.has(nm)) nm = `${base}_${k++}`;
+		taken.add(nm);
+		return nm;
+	};
+
+	const materialForPrim = (p: Prim | undefined, isFur: boolean): number => {
+		const doubleSided = isFur || !!(p && (p.part.cloth || p.opacity < 1 || p.transmission > 0));
+		const key = p
+			? [
+					p.roughness.toFixed(2),
+					p.metalness.toFixed(2),
+					p.emissive ? p.emissive.map((c) => c.toFixed(3)).join(',') : '-',
+					p.emissiveStrength.toFixed(2),
+					p.opacity.toFixed(3),
+					p.transmission.toFixed(3),
+					p.ior.toFixed(3),
+					p.clearcoat.toFixed(3),
+					p.sheen.toFixed(3),
+					p.iridescence.toFixed(3),
+					doubleSided ? '2s' : '1s'
+				].join('|')
+			: 'default';
+		const hit = matIndex.get(key);
+		if (hit !== undefined) return hit;
+
+		const opacity = p?.opacity ?? 1;
+		const effMetal = p ? (p.transmission > 0 ? Math.min(p.metalness, Math.max(0, 1 - p.transmission)) : p.metalness) : 0;
+		const m: Record<string, unknown> = {
+			name: `mat_${materials.length}`,
+			pbrMetallicRoughness: {
+				baseColorFactor: [1, 1, 1, opacity],
+				metallicFactor: effMetal,
+				roughnessFactor: p?.roughness ?? 0.75
+			},
+			...(opacity < 1 ? { alphaMode: 'BLEND' } : {}),
+			...(doubleSided ? { doubleSided: true } : {})
+		};
+		const ext: Record<string, unknown> = {};
+		if (p?.emissive) {
+			m.emissiveFactor = p.emissive.map(srgbToLinear);
+			if (p.emissiveStrength > 1) {
+				ext.KHR_materials_emissive_strength = { emissiveStrength: p.emissiveStrength };
+				extensionsUsed.add('KHR_materials_emissive_strength');
+			}
+		}
+		if (p) {
+			if (p.transmission > 0) {
+				ext.KHR_materials_transmission = { transmissionFactor: p.transmission };
+				extensionsUsed.add('KHR_materials_transmission');
+			}
+			if (Math.abs(p.ior - 1.5) > 1e-3 || p.transmission > 0) {
+				ext.KHR_materials_ior = { ior: p.ior };
+				extensionsUsed.add('KHR_materials_ior');
+			}
+			if (p.clearcoat > 0) {
+				ext.KHR_materials_clearcoat = { clearcoatFactor: p.clearcoat, clearcoatRoughnessFactor: p.clearcoatRoughness };
+				extensionsUsed.add('KHR_materials_clearcoat');
+			}
+			if (p.sheen > 0) {
+				const sc = (p.sheenColor ?? p.color).map((v) => srgbToLinear(v) * p.sheen);
+				ext.KHR_materials_sheen = { sheenColorFactor: sc, sheenRoughnessFactor: p.roughness };
+				extensionsUsed.add('KHR_materials_sheen');
+			}
+			if (p.iridescence > 0) {
+				ext.KHR_materials_iridescence = { iridescenceFactor: p.iridescence, iridescenceIor: 1.3 };
+				extensionsUsed.add('KHR_materials_iridescence');
+			}
+		}
+		if (Object.keys(ext).length) m.extensions = ext;
+		materials.push(m);
+		matIndex.set(key, materials.length - 1);
+		return materials.length - 1;
+	};
+
+	// 1. Write each distinct referenced Build's meshes ONCE
+	const refMeshes = new Map<string, { index: number; name: string }[]>();
+	for (const [ref, b] of lb.builds) {
+		const list: { index: number; name: string }[] = [];
+		for (const m of b.meshes) {
+			const n = m.positions.length / 3;
+			if (n === 0 || m.indices.length === 0) continue;
+			const col = new Float32Array(n * 4);
+			for (let v = 0; v < n; v++) {
+				const ao = bakeAo ? m.ao[v] : 1;
+				col[v * 4] = srgbToLinear(m.colors[v * 3]) * ao;
+				col[v * 4 + 1] = srgbToLinear(m.colors[v * 3 + 1]) * ao;
+				col[v * 4 + 2] = srgbToLinear(m.colors[v * 3 + 2]) * ao;
+				col[v * 4 + 3] = 1;
+			}
+			const attrs = {
+				POSITION: w.accessor(m.positions, 'VEC3', GLTF_FLOAT, { target: GLTF_ARRAY_BUFFER, minmax: true }),
+				NORMAL: w.accessor(m.normals, 'VEC3', GLTF_FLOAT, { target: GLTF_ARRAY_BUFFER }),
+				COLOR_0: w.accessor(col, 'VEC4', GLTF_FLOAT, { target: GLTF_ARRAY_BUFFER })
+			};
+			const isFur = m.name.endsWith('_fur');
+			const groups = new Map<number, number[]>();
+			for (let t = 0; t < m.indices.length / 3; t++) {
+				const mi = materialForPrim(b.compiled.prims[m.triPrim[t]], isFur);
+				let g = groups.get(mi);
+				if (!g) groups.set(mi, (g = []));
+				g.push(m.indices[t * 3], m.indices[t * 3 + 1], m.indices[t * 3 + 2]);
+			}
+			const primitives = [...groups.entries()].map(([mi, idx]) => {
+				const arr = n > 65535 ? new Uint32Array(idx) : new Uint16Array(idx);
+				return {
+					attributes: attrs,
+					indices: w.accessor(arr, 'SCALAR', n > 65535 ? GLTF_UINT : GLTF_USHORT, { target: GLTF_ELEMENT_ARRAY_BUFFER }),
+					material: mi,
+					mode: 4
+				};
+			});
+			const meshName = safeName(`${ref}_${m.name}`);
+			meshes.push({ name: meshName, primitives });
+			list.push({ index: meshes.length - 1, name: m.name });
+		}
+		refMeshes.set(ref, list);
+	}
+
+	// 2. Create lightweight instance transform nodes referencing the shared mesh indices
+	for (const p of lb.placed) {
+		const mList = refMeshes.get(p.scene) ?? [];
+		if (!mList.length) continue;
+		const rot = qNormalize(qEuler([0, p.rotation, 0])).map((v) => Math.fround(v));
+		const trs: Record<string, unknown> = {
+			translation: [p.position[0], p.position[1], p.position[2]]
+		};
+		if (Math.abs(p.rotation) > 1e-4) trs.rotation = rot;
+		if (Math.abs(p.scale - 1) > 1e-4) trs.scale = [p.scale, p.scale, p.scale];
+
+		if (mList.length === 1) {
+			nodes.push({
+				name: safeName(p.id),
+				mesh: mList[0].index,
+				...trs
+			});
+			sceneNodes.push(nodes.length - 1);
+		} else {
+			const children: number[] = [];
+			for (const subMesh of mList) {
+				nodes.push({
+					name: safeName(`${p.id}_${subMesh.name}`),
+					mesh: subMesh.index
+				});
+				children.push(nodes.length - 1);
+			}
+			nodes.push({
+				name: safeName(p.id),
+				children,
+				...trs
+			});
+			sceneNodes.push(nodes.length - 1);
+		}
+	}
+
+	// 3. Optional punctual lights and cameras
+	const { khrLights, gltfCameras } = appendGltfLightsAndCameras(
+		opts.lights ?? lb.layout.lights,
+		opts.cameras ?? lb.layout.cameras,
+		undefined,
+		nodes,
+		sceneNodes,
+		safeName
+	);
+	if (khrLights.length) extensionsUsed.add('KHR_lights_punctual');
+
+	const bin = w.bytes();
+	const json: Record<string, unknown> = {
+		asset: { version: '2.0', generator: `Clayform ${VERSION}` },
+		scene: 0,
+		scenes: [{ name: lb.layout.name, nodes: sceneNodes }],
+		nodes,
+		meshes,
+		materials,
+		accessors: w.accessors,
+		bufferViews: w.views,
+		buffers: [{ byteLength: bin.byteLength }]
+	};
+	if (gltfCameras.length) json.cameras = gltfCameras;
+	if (khrLights.length) json.extensions = { KHR_lights_punctual: { lights: khrLights } };
+	if (extensionsUsed.size) json.extensionsUsed = [...extensionsUsed];
+
+	const glb = packGlb(json, bin);
+	return {
+		glb,
+		json,
+		stats: {
+			uniqueScenes: lb.builds.size,
+			instances: lb.placed.length,
+			meshes: meshes.length,
+			nodes: nodes.length,
+			materials: materials.length,
+			bytes: glb.byteLength
+		}
+	};
 }

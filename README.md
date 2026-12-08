@@ -1,8 +1,8 @@
 # Clayform (`@s1444/clayform`)
 
-**An agent-native 3D workshop & zero-cost browser SDK for AI agents, web builders, and game developers.**
+**An agent-native 3D workshop, zero-cost browser SDK & optional GPU physical studio for AI agents, web builders, and game developers.**
 
-Agents and developers model, sculpt, rig, animate, extrude 2D SVGs, bake 8-direction sprite sheets, fracture destructible props, and export game-ready glTF, playable Godot 4 / Unity prefabs, or interactive Svelte / React / React Three Fiber / Threlte 3D hero components — all from a compact semantic scene document. No Blender, no GPU, and zero server or API fees.
+Agents and developers model, sculpt, quad-retopologize, bake High-to-Low normal/ORM maps, unwrap Conformal LSCM UVs, project PNG decals, weather edges with SDF curvature, retarget `.bvh` MoCap & Mixamo `.glb` animations, grow 3D fur/grass cards, drape SDF-colliding cloth, extrude 2D SVGs, and export hyper-realistic glTF 2.0 (`KHR_materials_transmission`, `ior`, `volume`, `clearcoat`, `sheen`, `iridescence`, `KHR_lights_punctual`), playable Godot 4 / Unity prefabs, or interactive Svelte / React / R3F / Threlte 3D components. Core runs 100% CPU with zero server or API fees; optional `@s1444/clayform/studio` unlocks GPU refractive `MeshPhysicalMaterial` + 2048px soft-shadow light rigs in Three.js.
 
 **Website & Docs:** [clayform.sadelabs.site](https://clayform.sadelabs.site) · **Live 3D Studio:** [clayform.sadelabs.site/play](https://clayform.sadelabs.site/play) · **Benchmarks:** [clayform.sadelabs.site/benchmark](https://clayform.sadelabs.site/benchmark) · **Showcase:** [clayform.sadelabs.site/showcase](https://clayform.sadelabs.site/showcase)
 
@@ -12,16 +12,16 @@ Agents and developers model, sculpt, rig, animate, extrude 2D SVGs, bake 8-direc
 
 ## Why Clayform
 
-Connecting an LLM to a traditional 3D tool leaves the model writing blind vertex coordinates with no way to judge floating limbs, buried geometry, or foot sliding. Clayform replaces raw coordinates with a self-verifying semantic medium:
+Connecting an LLM to a traditional 3D tool leaves the model writing blind vertex coordinates with no way to judge floating limbs, buried geometry, or foot sliding. Clayform replaces raw coordinates with a self-verifying semantic medium — now with full Blender-grade production parity:
 
 | Problem for AI agents & devs | Clayform's answer |
 |---|---|
-| Raw coordinates cause floating parts | Parts **attach** to surfaces by semantic side (`"on head, top"`), sink in by `embed`, and mirror automatically across X. |
-| Agents can't tell parts apart | Every part has an `id`, semantic `role` (`head`, `leg`, `wheel`), and optional engine `socket` (`SOCKET_hand_r`). `mode: "parts"` paints each part a distinct color with a printed legend. |
-| Headless environments have no GPU | A pure-TypeScript **software rasterizer** renders multi-view sheets, film strips, 8-direction 2.5D sprite sheets + 2D normal maps, and shadow-mapped `beauty` turntables on CPU. |
-| Pictures hide geometric bugs | **Self-healing critics** detect floating islands, buried parts, broken symmetry, tipping center-of-mass, `gridSnap` drift, and budget overruns — emitting atomic `suggested_ops` (`auto_fix`). |
-| Websites need interactive 3D without bloat | **`export_web`** emits drop-in **Svelte 5** (`.svelte`), **Threlte** (`.threlte.svelte`), **React / Next.js** (`.tsx`), **React Three Fiber** (`.r3f.tsx`), and **HTML Custom Element** components with `cursor-follow`, `scroll-rotate`, `IntersectionObserver` pause, and `prefers-reduced-motion`. |
-| Game engines need more than a static mesh | Exports Khronos-validated `.glb` with humanoid/Mixamo/Unreal skeletons, engine colliders (`-convcolonly`, `_collider`, `UCX_`), Voronoi destruction chunks, and playable **Godot 4 (`.tscn` + `.gd`)** & **Unity (`Controller.cs`)** prefabs calibrated against foot sliding. |
+| Raw coordinates cause floating parts | Parts **attach** by semantic side (`"on head, top"`), **shrinkwrap** (`wrap`) onto SDF surfaces, or array along 3D Catmull-Rom **spline paths** (`repeat.path`) with parallel-transport frames. |
+| Hyper-realistic materials & weathering | Full Khronos physical PBR (`transmission`, `ior`, `thickness`, `attenuationColor`, `clearcoat`, `sheen`, `iridescence`), 21 surface presets (`glass`, `water`, `chrome`, `car_paint`, `velvet`, `crystal_gem`, `ceramic`, …), **PNG decals**, and **SDF curvature edge-wear + cavity dirt + moss**. |
+| Sculpted SDFs need clean game topology | **`retopo_scene` / `bakeHighToLow`** relaxes quad-dominant edge loops (`exportQuadObj`), unwraps **Conformal LSCM UVs**, and bakes High-to-Low tangent-space normal, AO, and ORM maps. |
+| Rich character deformation & MoCap | **Smooth heat-diffusion multi-bone skinning**, pole-target & **3D FABRIK** multi-bone IK, segmented spine breathing, **3D fur/hair cards**, **SDF body-collision cloth**, and **`.bvh` / Mixamo `.glb` animation retargeting** (`retarget_animation`). |
+| Headless environments vs. GPU studio | Core `@s1444/clayform` & `/browser` run 100% zero-GPU anywhere; optional **`@s1444/clayform/studio`** upgrades Three.js / R3F / Threlte to refractive `MeshPhysicalMaterial`, 2048px PCF soft shadows, and Halton subpixel accumulation. |
+| Websites & game engines need last-mile output | **`export_web`** (`.svelte`, `.threlte.svelte`, `.tsx`, `.r3f.tsx`, `.html`), **`export_prefab`** (Godot 4 `.tscn`+`.gd` & Unity `Controller.cs`), **instanced multi-node layout `.glb`s** with `KHR_lights_punctual` & cameras, 8-dir 2.5D sprite sheets, and Voronoi fracture states. |
 
 ## Quick start (MCP Server & Agent Setup)
 
@@ -70,11 +70,15 @@ To host multi-session MCP over streamable HTTP: `npx @s1444/clayform serve --por
 
 ![Eight frames of a baked fire flipbook](https://raw.githubusercontent.com/sezginkipel/clayform/main/docs/fire.png)
 
-## Parametric Macros & 2D SVG → 3D
-
-Instead of authoring dozens of primitives by hand, expand any of the **7 parametric macros** (`building`, `vehicle`, `foliage`, `weapon`, `modular_wall`, `biome_tile`, `ui_3d_icon`) into editable `clayform/1` parts, or convert any 2D `<svg>` icon/logo (with automatic interior hole carving) straight into beveled 3D:
+## Retopology, MoCap Retargeting, Macros & 2D SVG → 3D
 
 ```bash
+# Quad-dominant retopology + Conformal LSCM UVs + High-to-Low normal/AO/ORM map bake (+ 4-vertex quad .obj)
+npx @s1444/clayform retopo knight -o knight_low.glb --res 36 --high 112 --texture 1024
+
+# Retarget an external .bvh MoCap or Mixamo .glb animation onto any Clayform character
+npx @s1444/clayform retarget knight dance.bvh -o knight_dance.glb --clip-id dance
+
 # Convert a 2D SVG brand mark into a beveled 3D glTF
 npx @s1444/clayform svg logo.svg -o logo.glb --depth 0.08
 
@@ -92,43 +96,46 @@ npx @s1444/clayform spritesheet knight -o ./sprites --directions 8 --tile 64 --p
 npx @s1444/clayform fracture barrel -o ./barrel-damage --chunks 6 --engine godot
 ```
 
-## MCP tools (27 tools)
+## MCP tools (29 tools)
 
 | Tool | What it does |
 |---|---|
 | `guide` | Complete scene manual & JSON Schema |
 | `list_templates` · `list_parts` · `list_macros` | 47 verified templates, 19 snap-on library parts, and 7 parametric macros (`building`, `vehicle`, `foliage`, `weapon`, `modular_wall`, `biome_tile`, `ui_3d_icon`) |
 | `new_scene` · `list_scenes` · `get_scene` · `import_scene` | Workspace scene lifecycle & world-space inspection |
-| `edit` · `auto_fix` · `history` | Atomic batches (`add_part`, `add_macro`, `import_svg`, `update_part`, sculpts, clips, effects) + automatic critic repair + undo/redo/snapshots |
-| `render` · `beauty` · `preview_motion` · `preview_effect` | Multi-view sheets (`shaded`, `parts`, `clay`, `normals`, `depth`), shadow-mapped turntables, clip strips, and VFX flipbooks |
+| `edit` · `auto_fix` · `history` | Atomic batches (parts, macros, SVGs, sculpts, clips, effects, punctual lights, cameras) + automatic critic repair + undo/redo/snapshots |
+| `retopo_scene` | Quad-dominant retopology (`.obj` quads) + Conformal LSCM UVs + High-to-Low normal/AO/ORM map baking |
+| `retarget_animation` | External `.bvh` MoCap & Mixamo/Quaternius `.glb` animation import and anti-foot-slide retargeting |
+| `render` · `beauty` · `preview_motion` · `preview_effect` | Multi-view sheets, refractive/punctual-lit shadow-mapped `beauty` turntables, clip strips, and VFX flipbooks |
 | `inspect` · `measure` · `compare_reference` | Geometric/motion critics, exact surface distances & pixel picking, and single/multi-view reference image IoU fitting |
-| `export` · `export_kit` · `create_asset_pack` | Khronos-valid `.glb` / `.obj`, shared PBR texture atlases, and physics-settled biome packs |
+| `export` · `export_kit` · `create_asset_pack` | Khronos-valid `.glb` (with `KHR_materials_*`, `KHR_lights_punctual`, cameras, conformal UVs) / quad `.obj`, shared PBR atlases, and biome packs |
 | `export_web` | Interactive `.svelte`, `.threlte.svelte`, `.tsx`, `.r3f.tsx`, and `.html` 3D hero components |
 | `export_prefab` · `sync_engine` | Playable Godot 4 (`.tscn` + `.gd`) / Unity (`Controller.cs`) prefabs and live project sync with engine colliders |
 | `bake_spritesheet` · `fracture_scene` | 8-direction 2.5D sprite sheets + 2D normal maps (`_n.png`) + `.tres`, and 3D Voronoi destruction states |
 | `rig_imported_mesh` · `generate_part` | Auto-rig static `.glb`/`.obj` meshes onto procedural skeletons, or bridge free local (`TripoSR`/`TRELLIS`) & BYOK (`Meshy`/`Tripo`) 3D generators |
-| `set_layout` · `render_layout` · `export_layout` | Multi-object scene assembly with gravity settling and collision checks |
+| `set_layout` · `render_layout` · `export_layout` | Multi-object scene assembly with gravity settling, overlap checks, and **instanced scene-graph `.glb`** export |
 
-## Node.js & Browser SDK (`@s1444/clayform` & `@s1444/clayform/browser`)
+## Node.js, Browser & Optional GPU Studio SDKs
 
-Use `@s1444/clayform` in Node.js, or `@s1444/clayform/browser` in browsers, Vite, SvelteKit, Next.js, Web Workers, and Cloudflare Workers (zero `node:*` dependencies):
+- **`@s1444/clayform`** — Full Node.js SDK + CLI + MCP server (zero GPU).
+- **`@s1444/clayform/browser`** — Pure isomorphic TypeScript for browsers, Vite, SvelteKit, Next.js, Web Workers & Cloudflare Workers (zero `node:*` imports, zero GPU).
+- **`@s1444/clayform/studio`** — Optional GPU physical rendering tier for Three.js (`>= 0.160.0`): upgrades scenes to refractive `MeshPhysicalMaterial`, spawns 2048px PCF soft-shadow studio light rigs (`STUDIO_LIGHT_RIGS`), and provides Halton subpixel supersampling.
 
 ```ts
 import {
   getTemplate,
   buildScene,
-  critique,
-  exportGlb,
-  exportWebComponent,
-  exportPrefab
+  bakeHighToLow,
+  parseBvh,
+  retargetToScene,
+  exportGlb
 } from '@s1444/clayform/browser';
 
-const build = buildScene(getTemplate('knight')!.scene, { resolution: 64 });
-console.log(critique(build).issues);
+// 1. Retarget external BVH MoCap onto any template
+const { scene } = retargetToScene(getTemplate('knight')!.scene, parseBvh(bvhText, 'combo'));
 
-const glb = exportGlb(build, { skeleton: 'humanoid', collision: 'parts', naming: 'godot' }).glb;
-const hero = exportWebComponent(build, { format: 'svelte', interaction: 'cursor-follow' });
-const prefab = exportPrefab(build, { engine: 'godot' }); // knight.glb + knight.tscn + knight.gd
+// 2. Retopologize to clean quads + bake High-to-Low normal & ORM maps on Conformal LSCM UVs
+const { glb, quadObj, quadCount } = bakeHighToLow(scene, { targetResolution: 36, highResolution: 112 });
 ```
 
 ## Showcase
@@ -141,17 +148,17 @@ Projects built with Clayform are featured at [clayform.sadelabs.site/showcase](h
 
 Read the full interactive documentation at [clayform.sadelabs.site/docs](https://clayform.sadelabs.site/docs):
 
-- [Getting started](https://clayform.sadelabs.site/docs/getting-started) · [Concepts](https://clayform.sadelabs.site/docs/concepts) · [MCP tools](https://clayform.sadelabs.site/docs/mcp-tools) · [Critics](https://clayform.sadelabs.site/docs/critics)
+- [Getting started](https://clayform.sadelabs.site/docs/getting-started) · [Concepts](https://clayform.sadelabs.site/docs/concepts) · [Hyper-Realism, Retopo & MoCap](https://clayform.sadelabs.site/docs/realism) · [MCP tools](https://clayform.sadelabs.site/docs/mcp-tools)
 - [3D for Websites (Svelte, React, R3F, Threlte & SVG)](https://clayform.sadelabs.site/docs/web) · [Godot 4](https://clayform.sadelabs.site/docs/godot) · [Unity](https://clayform.sadelabs.site/docs/unity) · [Unreal Engine 5](https://clayform.sadelabs.site/docs/unreal)
-- [Animation](https://clayform.sadelabs.site/docs/animation) · [Effects](https://clayform.sadelabs.site/docs/effects) · [Export](https://clayform.sadelabs.site/docs/export) · [CLI and library](https://clayform.sadelabs.site/docs/cli-and-library)
+- [Critics](https://clayform.sadelabs.site/docs/critics) · [Animation](https://clayform.sadelabs.site/docs/animation) · [Effects](https://clayform.sadelabs.site/docs/effects) · [Export](https://clayform.sadelabs.site/docs/export) · [CLI and library](https://clayform.sadelabs.site/docs/cli-and-library)
 - [Scene reference](https://clayform.sadelabs.site/docs/reference) · [Templates](https://clayform.sadelabs.site/docs/templates) · [Part library](https://clayform.sadelabs.site/docs/parts) · [Format stability](https://clayform.sadelabs.site/docs/format)
 
 ## Development
 
 ```bash
-npm test          # 350+ tests including Khronos glTF validator & verified docs examples
+npm test          # 360+ tests including Khronos glTF validator & verified docs examples
 npm run check     # TypeScript strict typecheck
-npm run build     # Build dist/ (Node, Browser, CLI, MCP)
+npm run build     # Build dist/ (Node, Browser, Studio, CLI, MCP)
 ```
 
 ## License

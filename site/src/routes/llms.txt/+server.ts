@@ -27,11 +27,14 @@ Clayform is an open-source (Apache-2.0) Node.js library, CLI, and Model Context 
 
 - **Install MCP Server**: \`${INSTALL}\`
 - **One-Command Agent Rules (Cursor / Claude / AGENTS.md)**: \`npx -y @s1444/clayform init-agent --stack godot|unity|sveltekit|nextjs\`
-- **Browser & Edge SDK**: \`import { buildScene, exportGlb, svgToParts, exportWebComponent, exportPrefab } from '@s1444/clayform/browser'\`
+- **Browser & Edge SDK (Zero-GPU)**: \`import { buildScene, exportGlb, bakeHighToLow, parseBvh, retargetToScene, svgToParts, exportWebComponent, exportPrefab } from '@s1444/clayform/browser'\`
+- **Optional GPU Physical Studio SDK**: \`import { upgradeToHyperRealMaterials, applyStudioLighting, configureHyperRealRenderer } from '@s1444/clayform/studio'\`
+- **Quad Retopo & High-to-Low Normal Bake**: \`npx -y @s1444/clayform retopo knight -o knight_low.glb --res 36 --high 112 --texture 1024\`
+- **BVH MoCap & Mixamo GLB Animation Retargeting**: \`npx -y @s1444/clayform retarget knight dance.bvh -o knight_dance.glb --clip-id dance\`
 - **Interactive 3D Browser Studio**: ${SITE_URL}/play
 - **Stateless Edge Agent & MCP JSON-RPC 2.0 API**: ${SITE_URL}/api/agent
 - **OpenAPI 3.1 Specification**: ${SITE_URL}/openapi.json
-- **Benchmarks & Verification Harness**: ${SITE_URL}/benchmark
+- **Benchmarks & 10/10 Blender Parity Matrix**: ${SITE_URL}/benchmark
 - **Playable Godot 4 / Unity Prefabs**: \`npx -y @s1444/clayform prefab knight -o ./actors/knight --engine godot\`
 - **Live Engine Sync**: \`npx -y @s1444/clayform sync knight ./my-godot-game --engine godot --watch\`
 - **2.5D Isometric Sprite + Normal Map Baker**: \`npx -y @s1444/clayform spritesheet knight --directions 8 --pixel-art\`
@@ -39,7 +42,7 @@ Clayform is an open-source (Apache-2.0) Node.js library, CLI, and Model Context 
 - **npm Package**: ${NPM}
 - **GitHub Repository**: ${REPO}
 - **Full LLM Corpus**: ${SITE_URL}/llms-full.txt
-- **Supported Targets**: Godot 4 (.tscn + .gd + SpriteFrames), Unity (Humanoid + Controller.cs), Unreal Engine 5, SvelteKit, Threlte, Next.js/React, React Three Fiber, three.js
+- **Supported Targets**: Godot 4 (.tscn + .gd + SpriteFrames), Unity (Humanoid + Controller.cs), Unreal Engine 5, Blender (4-vertex Quad .obj + glTF 2.0 KHR_materials_*), SvelteKit, Threlte, Next.js/React, React Three Fiber, three.js
 
 ${sections}
 `;

@@ -5,9 +5,11 @@
 
 import type { SkeletonNaming } from '../anim/humanoid.js';
 import { expressionReport } from '../anim/morph.js';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { buildRig, critiqueClip, sampleClip } from '../anim/rig.js';
+import { extractGlbClips, parseBvh, retargetToScene } from '../anim/retarget.js';
+import { bakeHighToLow, exportQuadObj, retopologizeBuild } from '../core/retopo.js';
 import { simplifyBuild } from '../core/simplify.js';
 import { critique, extractFixes, formatReport } from '../critic/critics.js';
 import { exportGlb, exportObj } from '../export/gltf.js';
@@ -17,7 +19,7 @@ import { GUIDE } from '../guide.js';
 import { renderClipStrip } from '../render/motion.js';
 import { renderBeauty, renderTurntable, type LightPreset } from '../render/beauty.js';
 
-type BeautyArgs = { scene: string; light?: LightPreset; background?: string; size?: number; yaw?: number; pitch?: number; clip?: string; time?: number; path?: string; turntable?: { frames?: number; seconds?: number } };
+type BeautyArgs = { scene: string; light?: LightPreset; background?: string; size?: number; yaw?: number; pitch?: number; clip?: string; time?: number; camera_id?: string; path?: string; turntable?: { frames?: number; seconds?: number } };
 import { renderSheet, VIEWS, type View } from '../render/views.js';
 import type { RenderMode } from '../render/raster.js';
 import { describe, Workspace } from '../session.js';
@@ -26,7 +28,7 @@ import { bakeEffect, resolveEffect } from '../vfx/effects.js';
 import { measureBetween, measurePart, measureRatio, partAtPixel } from '../measure.js';
 import { fitReference, fitMultiView } from '../reference.js';
 import { findLibraryParts } from '../library/parts.js';
-import { critiqueLayout, describeLayout, mergeBuilds } from '../layout.js';
+import { critiqueLayout, describeLayout, exportLayoutInstancedGlb, mergeBuilds } from '../layout.js';
 import type { Build } from '../core/build.js';
 import { userPath } from '../core/files.js';
 import { loadTriMesh, resolveAsset } from '../core/meshload.js';
@@ -300,15 +302,25 @@ export class Tools {
 		});
 	}
 
-	exportLayout(args: { layout: string; path?: string; triangles?: number }): Promise<Result> {
+	exportLayout(args: { layout: string; path?: string; triangles?: number; instanced?: boolean }): Promise<Result> {
 		return wrap(async () => {
 			const lb = this.ws.buildLayout(args.layout);
-			// simplify each distinct scene once, then rebuild the merged layout from the simplified builds
 			const simplified = new Map<string, Build>();
 			for (const [ref, b] of lb.builds) simplified.set(ref, await simplifyBuild(b, args.triangles ? { triangles: args.triangles } : {}));
-			const merged = mergeBuilds(lb, simplified);
 			const out = args.path ? userPath(args.path) : resolve(`${this.ws.exportsDir()}/${args.layout}.glb`);
 			mkdirSync(dirname(out), { recursive: true });
+			if (args.instanced) {
+				const inst = exportLayoutInstancedGlb({ ...lb, builds: simplified });
+				writeFileSync(out, inst.glb);
+				return {
+					content: [
+						text(
+							`wrote instanced ${out} · ${(inst.stats.bytes / 1024).toFixed(1)} KB · ${inst.stats.instances} instances sharing ${inst.stats.meshes} unique meshes across ${inst.stats.uniqueScenes} scenes (${inst.stats.nodes} scene-graph nodes)`
+						)
+					]
+				};
+			}
+			const merged = mergeBuilds(lb, simplified);
 			const r = exportGlb(merged, { rig: false });
 			writeFileSync(out, r.glb);
 			return { content: [text(`wrote ${out} · ${(r.stats.bytes / 1024).toFixed(0)} KB · ${lb.placed.length} items · ${r.stats.triangles.toLocaleString('en')} triangles`)] };
@@ -385,7 +397,7 @@ export class Tools {
 		});
 	}
 
-	exportScene(args: { scene: string; format?: 'glb' | 'obj' | 'json' | 'flipbook'; path?: string; triangles?: number; effect?: string; bakeAo?: boolean; lods?: number[]; collision?: 'none' | 'parts' | 'hull'; engine?: 'godot' | 'unreal' | 'unity' | 'plain'; texture?: number; shading?: Shading; bands?: number; outline?: number; skeleton?: SkeletonNaming }): Promise<Result> {
+	exportScene(args: { scene: string; format?: 'glb' | 'obj' | 'json' | 'flipbook'; path?: string; triangles?: number; effect?: string; bakeAo?: boolean; lods?: number[]; collision?: 'none' | 'parts' | 'hull'; engine?: 'godot' | 'unreal' | 'unity' | 'plain'; texture?: number; uv_mode?: 'charts' | 'conformal'; quad_obj?: boolean; shading?: Shading; bands?: number; outline?: number; skeleton?: SkeletonNaming }): Promise<Result> {
 		return wrap(async () => {
 			const scene = this.ws.get(args.scene);
 			const fmt = args.format ?? 'glb';
@@ -406,6 +418,11 @@ export class Tools {
 				return { content: [text(`wrote ${out} (${fb.meta.columns}×${fb.meta.rows} tiles of ${fb.meta.tile}px) and ${meta}`)] };
 			}
 			const full = await this.ws.buildAsync(args.scene);
+			if (fmt === 'obj' && args.quad_obj) {
+				const retopo = retopologizeBuild(scene);
+				writeFileSync(out, exportQuadObj(retopo));
+				return { content: [text(`wrote quad-dominant OBJ ${out} · ${retopo.quadCount.toLocaleString('en')} quads + ${retopo.triangleCount.toLocaleString('en')} residual tris`)] };
+			}
 			const b = await simplifyBuild(full, args.triangles ? { triangles: args.triangles } : {});
 			if (fmt === 'obj') {
 				writeFileSync(out, exportObj(b));
@@ -415,7 +432,7 @@ export class Tools {
 			for (const f of args.lods ?? []) lods.push(await simplifyBuild(full, { triangles: Math.max(100, Math.round(b.stats.triangles * f)) }));
 			let r;
 			try {
-				r = exportGlb(b, { bakeAo: args.bakeAo, lods, collision: args.collision, naming: args.engine, texture: args.texture, shading: args.shading, bands: args.bands, outline: args.outline, skeleton: args.skeleton });
+				r = exportGlb(b, { bakeAo: args.bakeAo, lods, collision: args.collision, naming: args.engine, texture: args.texture, uvMode: args.uv_mode, shading: args.shading, bands: args.bands, outline: args.outline, skeleton: args.skeleton });
 			} catch (e) {
 				return fail((e as Error).message);
 			}
@@ -830,6 +847,97 @@ export class Tools {
 			};
 		});
 	}
+
+	retopoScene(args: {
+		scene: string;
+		target_resolution?: number;
+		high_resolution?: number;
+		texture?: number;
+		relax_passes?: number;
+		dir?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const sceneDoc = this.ws.get(args.scene);
+			const baked = bakeHighToLow(sceneDoc, {
+				targetResolution: args.target_resolution ?? 36,
+				highResolution: args.high_resolution ?? 112,
+				textureSize: args.texture ?? 1024,
+				relaxPasses: args.relax_passes ?? 4
+			});
+			const outDir = args.dir ? userPath(args.dir) : resolve(`${this.ws.exportsDir()}/${args.scene}-retopo`);
+			mkdirSync(outDir, { recursive: true });
+			const glbPath = resolve(outDir, `${args.scene}_retopo.glb`);
+			const objPath = resolve(outDir, `${args.scene}_quad.obj`);
+			writeFileSync(glbPath, baked.glb);
+			writeFileSync(objPath, baked.quadObj, 'utf8');
+			if (baked.atlas.normalPng) writeFileSync(resolve(outDir, `${args.scene}_normal.png`), baked.atlas.normalPng);
+			if (baked.atlas.ormPng) writeFileSync(resolve(outDir, `${args.scene}_orm.png`), baked.atlas.ormPng);
+			writeFileSync(resolve(outDir, `${args.scene}_albedo.png`), baked.atlas.png);
+
+			const preview = renderSheet(baked.lowBuild, { views: ['front', 'three_quarter'], size: 320 });
+			const blocks: Content[] = [png(preview.png)];
+			if (baked.atlas.normalPng) blocks.push(png(baked.atlas.normalPng));
+			blocks.push(
+				text(
+					`quad-retopologized & high-to-low baked "${args.scene}" → ${outDir}\n• ${args.scene}_retopo.glb (${(baked.glb.byteLength / 1024).toFixed(1)} KB, conformal LSCM UVs + tangent normal/ORM maps)\n• ${args.scene}_quad.obj (${baked.quadCount.toLocaleString('en')} clean quads + ${baked.triangleCount.toLocaleString('en')} residual tris)\n• atlas: ${baked.atlas.size}px (${baked.atlas.charts} conformal charts, ${Math.round(baked.atlas.coverage * 100)}% coverage)`
+				)
+			);
+			return { content: blocks };
+		});
+	}
+
+	retargetAnimation(args: {
+		scene: string;
+		anim_path?: string;
+		bvh_text?: string;
+		clip_id?: string;
+		speed?: number;
+	}): Promise<Result> {
+		return wrap(async () => {
+			if (!args.anim_path && !args.bvh_text) {
+				return fail('provide either anim_path (path to .bvh or .glb file) or bvh_text (inline BVH string)');
+			}
+			const sceneDoc = this.ws.get(args.scene);
+			let sourceAnim;
+			if (args.bvh_text) {
+				sourceAnim = parseBvh(args.bvh_text, args.clip_id ?? 'mocap');
+			} else {
+				const p = userPath(args.anim_path!);
+				if (/\.glb$/i.test(p)) {
+					const clips = extractGlbClips(new Uint8Array(readFileSync(p)));
+					if (!clips.length) return fail(`no animations found in GLB "${args.anim_path}"`);
+					sourceAnim = args.clip_id ? (clips.find((c) => c.name === args.clip_id) ?? clips[0]) : clips[0];
+				} else {
+					sourceAnim = parseBvh(readFileSync(p, 'utf8'), args.clip_id ?? 'mocap');
+				}
+			}
+
+			const retargeted = retargetToScene(sceneDoc, sourceAnim, {
+				clipId: args.clip_id,
+				speed: args.speed
+			});
+			const exists = (sceneDoc.clips ?? []).some((c) => c.id === retargeted.clip.id);
+			const op = exists
+				? { op: 'update_clip', id: retargeted.clip.id, set: retargeted.clip }
+				: { op: 'add_clip', clip: retargeted.clip };
+			const ed = this.ws.edit(args.scene, [op]);
+			if (!ed.ok) return fail(`retarget clip validation failed:\n${ed.error}`);
+
+			const b = await this.ws.buildAsync(args.scene);
+			const strip = renderClipStrip(b, retargeted.clip.id, { frames: 5, view: 'front', size: 220 });
+			const pairs = Object.entries(retargeted.mappedBones)
+				.map(([clay, src]) => `${clay}←${src}`)
+				.join(', ');
+			return {
+				content: [
+					png(strip.png),
+					text(
+						`retargeted animation → clip "${retargeted.clip.id}" (${(retargeted.clip.duration ?? sourceAnim.duration).toFixed(2)}s @ ${retargeted.clip.fps ?? sourceAnim.fps} fps, strideScale: ${retargeted.strideScale})\nmapped bones (${Object.keys(retargeted.mappedBones).length}): ${pairs || 'none'}`
+					)
+				]
+			};
+		});
+	}
 }
 
 /** JSON with sorted keys, so two equal parts compare equal whatever order their fields were written in. */
@@ -845,7 +953,7 @@ function changedParts(before: SceneDoc, after: SceneDoc): string {
 	const added = [...a.keys()].filter((k) => !b.has(k));
 	const removed = [...b.keys()].filter((k) => !a.has(k));
 	const changed = [...a.keys()].filter((k) => b.has(k) && b.get(k) !== a.get(k));
-	const other = (['sculpts', 'clips', 'effects', 'palette', 'settings'] as const).filter((k) => stable(before[k] ?? null) !== stable(after[k] ?? null));
+	const other = (['sculpts', 'clips', 'effects', 'lights', 'cameras', 'palette', 'settings'] as const).filter((k) => stable(before[k] ?? null) !== stable(after[k] ?? null));
 	const bits = [
 		added.length ? `added ${added.join(', ')}` : '',
 		removed.length ? `removed ${removed.join(', ')}` : '',

@@ -15,9 +15,10 @@
 
 import type { Build, MeshData } from '../core/build.js';
 import { colorWeight, mixColors } from '../core/build.js';
-import { presetAt, type Prim } from '../core/compile.js';
-import type { V3 } from '../core/math.js';
+import { bodyField, evaluateWeathering, presetAt, type Prim } from '../core/compile.js';
+import { clamp, type V3 } from '../core/math.js';
 import { encodePng } from '../render/png.js';
+import { conformalChartsOf, sampleHighFieldNormalAndAo, type ConformalChart } from './unwrap.js';
 
 export type Shading = 'smooth' | 'flat' | 'toon';
 
@@ -164,24 +165,15 @@ export interface AtlasOptions {
 	bakeAo?: boolean;
 	/** toon bands baked into the texels (0 = off) */
 	toonBands?: number;
-	/** bake normal and ORM maps: default when any part has a material preset */
+	/** bake normal and ORM maps: default when any part has a material preset, weathering, or highBuild */
 	maps?: boolean;
+	/** UV unwrap algorithm: 'charts' (axis-projected) or 'conformal' (seam-cut harmonic LSCM) */
+	uvMode?: 'charts' | 'conformal';
+	/** Optional high-resolution SDF build for baking High-to-Low tangent-space normal & AO maps */
+	highBuild?: Build;
 }
 
-interface Chart {
-	src: number;
-	tris: number[];
-	u: number;
-	v: number;
-	umin: number;
-	vmin: number;
-	w: number;
-	h: number;
-	x: number;
-	y: number;
-	pw: number;
-	ph: number;
-}
+type Chart = ConformalChart;
 
 function chartsOf(m: MeshData, src: number): Chart[] {
 	const nt = m.indices.length / 3, P = m.positions, I = m.indices;
@@ -273,7 +265,8 @@ export function bakeAtlas(sources: AtlasSource[], opts: AtlasOptions = {}): Atla
 	const size = Math.max(64, Math.min(8192, Math.round(opts.size ?? 1024)));
 	const pad = Math.max(1, Math.round(opts.padding ?? 2));
 	const bakeAo = opts.bakeAo ?? true;
-	const charts = sources.flatMap((s, i) => chartsOf(s.mesh, i));
+	const uvMode = opts.uvMode ?? sources[0]?.build?.compiled.scene.settings?.uvMode ?? 'charts';
+	const charts: Chart[] = sources.flatMap((s, i) => (uvMode === 'conformal' ? conformalChartsOf(s.mesh, i) : chartsOf(s.mesh, i)));
 
 	// texel size: start from the area estimate, grow until everything fits
 	let area = 0;
@@ -311,8 +304,15 @@ export function bakeAtlas(sources: AtlasSource[], opts: AtlasOptions = {}): Atla
 						nv = remap.length;
 						local.set(old, nv);
 						remap.push(old);
-						uv.push((c.x + pad + 0.5 + (m.positions[old * 3 + c.u] - c.umin) / s) / size, (c.y + pad + 0.5 + (m.positions[old * 3 + c.v] - c.vmin) / s) / size);
-						tan.push(...chartTangent([m.normals[old * 3], m.normals[old * 3 + 1], m.normals[old * 3 + 2]], c.u, c.v));
+						const vn: V3 = [m.normals[old * 3], m.normals[old * 3 + 1], m.normals[old * 3 + 2]];
+						if (c.customUv && c.axisU && c.axisV) {
+							const [cu, cv] = c.customUv.get(old) ?? [0, 0];
+							uv.push((c.x + pad + 0.5 + (cu - c.umin) / s) / size, (c.y + pad + 0.5 + (cv - c.vmin) / s) / size);
+							tan.push(...chartTangentVec(vn, c.axisU, c.axisV));
+						} else {
+							uv.push((c.x + pad + 0.5 + (m.positions[old * 3 + c.u] - c.umin) / s) / size, (c.y + pad + 0.5 + (m.positions[old * 3 + c.v] - c.vmin) / s) / size);
+							tan.push(...chartTangent(vn, c.u, c.v));
+						}
 					}
 					meshes[si].indices[t * 3 + k] = nv;
 				}
@@ -325,7 +325,7 @@ export function bakeAtlas(sources: AtlasSource[], opts: AtlasOptions = {}): Atla
 	/* ---------------------------------------------------------- texels */
 	const rgb = new Float32Array(size * size * 3);
 	const covered = new Uint8Array(size * size);
-	const maps = opts.maps ?? sources.some((src) => src.build?.compiled.prims.some((p) => p.preset));
+	const maps = opts.maps ?? (!!opts.highBuild || sources.some((src) => src.build?.compiled.prims.some((p) => p.preset || p.weathering)));
 	// tangent-space normals (x, y, z) and occlusion/roughness/metalness per texel
 	const nrm = maps ? new Float32Array(size * size * 3) : null;
 	const orm = maps ? new Float32Array(size * size * 3) : null;
@@ -360,8 +360,13 @@ export function bakeAtlas(sources: AtlasSource[], opts: AtlasOptions = {}): Atla
 				const wts = [w0, w1, w2];
 				const at = (arr: Float32Array, k: number, stride: number) => wts[0] * arr[src3[0] * stride + k] + wts[1] * arr[src3[1] * stride + k] + wts[2] * arr[src3[2] * stride + k];
 				let r = at(m.colors, 0, 3), g = at(m.colors, 1, 3), bl = at(m.colors, 2, 3);
+				let ao = at(m.ao, 0, 1);
+				const worldP: V3 = [at(m.positions, 0, 3), at(m.positions, 1, 3), at(m.positions, 2, 3)];
+				const nx = at(m.normals, 0, 3), ny = at(m.normals, 1, 3), nz = at(m.normals, 2, 3);
+				const nl = Math.hypot(nx, ny, nz) || 1;
+				const N: V3 = [nx / nl, ny / nl, nz / nl];
 				if (b && cand.length) {
-					const p: V3 = [at(m.positions, 0, 3) - b.offset[0], at(m.positions, 1, 3) - b.offset[1], at(m.positions, 2, 3) - b.offset[2]];
+					const p: V3 = [worldP[0] - b.offset[0], worldP[1] - b.offset[1], worldP[2] - b.offset[2]];
 					const ids: number[] = [], ws: number[] = [];
 					let dom = -1;
 					for (const pr of cand) {
@@ -371,25 +376,62 @@ export function bakeAtlas(sources: AtlasSource[], opts: AtlasOptions = {}): Atla
 						ws.push(wt);
 						if (dom < 0 || wt > ws[dom]) dom = ws.length - 1;
 					}
-					const nx = at(m.normals, 0, 3), ny = at(m.normals, 1, 3), nz = at(m.normals, 2, 3);
-					const nl = Math.hypot(nx, ny, nz) || 1;
-					const N: V3 = [nx / nl, ny / nl, nz / nl];
-					if (ids.length) [r, g, bl] = mixColors(b.compiled.prims, ids, ws, dom, p, N);
+					let curvature = 0;
+					if (ids.length && cand.some((pr) => pr.weathering !== null)) {
+						const hc = Math.max(1e-4, b.cell * 0.5);
+						const ev = (qx: number, qy: number, qz: number) => bodyField(b.compiled, qx, qy, qz);
+						const f0 = ev(p[0], p[1], p[2]);
+						const lap =
+							(ev(p[0] + hc, p[1], p[2]) +
+								ev(p[0] - hc, p[1], p[2]) +
+								ev(p[0], p[1] + hc, p[2]) +
+								ev(p[0], p[1] - hc, p[2]) +
+								ev(p[0], p[1], p[2] + hc) +
+								ev(p[0], p[1], p[2] - hc) -
+								6 * f0) /
+							hc;
+						curvature = clamp(lap * 2.2, -1.5, 1.5);
+					}
+					if (ids.length) [r, g, bl] = mixColors(b.compiled.prims, ids, ws, dom, p, N, curvature, ao);
 					if (nrm && orm && ids.length) {
 						const D = b.compiled.prims[ids[dom]];
-						writeMaps(y * size + x, D, p, N, c.u, c.v, s, nrm, orm);
+						ao = writeMaps(
+							y * size + x,
+							D,
+							p,
+							N,
+							c.u,
+							c.v,
+							s,
+							nrm,
+							orm,
+							c.axisU,
+							c.axisV,
+							curvature,
+							ao,
+							opts.highBuild ? { high: opts.highBuild, worldP } : undefined
+						);
 					}
 				} else if (nrm && orm) {
 					const o = y * size + x;
-					nrm.set([0, 0, 1], o * 3);
-					orm.set([1, 0.75, 0], o * 3);
+					if (opts.highBuild) {
+						const hs = sampleHighFieldNormalAndAo(opts.highBuild, worldP, N);
+						const [T, B] = surfaceFrame(N, c.u, c.v, c.axisU, c.axisV);
+						const tx = hs.n[0] * T[0] + hs.n[1] * T[1] + hs.n[2] * T[2];
+						const ty = -(hs.n[0] * B[0] + hs.n[1] * B[1] + hs.n[2] * B[2]);
+						const tz = Math.max(0.05, hs.n[0] * N[0] + hs.n[1] * N[1] + hs.n[2] * N[2]);
+						const tl = Math.hypot(tx, ty, tz) || 1;
+						nrm.set([tx / tl, ty / tl, tz / tl], o * 3);
+						orm.set([hs.ao, 0.75, 0], o * 3);
+						ao = Math.min(ao, hs.ao);
+					} else {
+						nrm.set([0, 0, 1], o * 3);
+						orm.set([1, 0.75, 0], o * 3);
+					}
 				}
-				const ao = at(m.ao, 0, 1);
 				let k = bakeAo ? ao : 1;
 				if (opts.toonBands) {
-					const nx = at(m.normals, 0, 3), ny = at(m.normals, 1, 3), nz = at(m.normals, 2, 3);
-					const nl = Math.hypot(nx, ny, nz) || 1;
-					k = toonLevel(nx / nl, ny / nl, nz / nl, ao, opts.toonBands);
+					k = toonLevel(N[0], N[1], N[2], ao, opts.toonBands);
 				}
 				const o = y * size + x;
 				rgb[o * 3] = r * k; rgb[o * 3 + 1] = g * k; rgb[o * 3 + 2] = bl * k;
@@ -475,12 +517,11 @@ export function bakeAtlas(sources: AtlasSource[], opts: AtlasOptions = {}): Atla
 	return out;
 }
 
-/** The tangent of a vertex in a chart: the u axis pressed onto the surface, handed so the bitangent is -v. */
-export function chartTangent(n: V3, ua: number, va: number): [number, number, number, number] {
-	const nl = Math.hypot(...n) || 1;
-	const N: V3 = [n[0] / nl, n[1] / nl, n[2] / nl];
-	const press = (k: number): V3 | null => {
-		const a: V3 = [k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0];
+/** Build tangent frame `(T, B)` on the surface perpendicular to `N` from either explicit 3D axes or cardinal indices. */
+function surfaceFrame(N: V3, ua: number, va: number, axisU?: V3, axisV?: V3): [V3, V3] {
+	const uVec: V3 = axisU ?? [ua === 0 ? 1 : 0, ua === 1 ? 1 : 0, ua === 2 ? 1 : 0];
+	const vVec: V3 = axisV ?? [va === 0 ? 1 : 0, va === 1 ? 1 : 0, va === 2 ? 1 : 0];
+	const press = (a: V3): V3 | null => {
 		const d = a[0] * N[0] + a[1] * N[1] + a[2] * N[2];
 		const v: V3 = [a[0] - N[0] * d, a[1] - N[1] * d, a[2] - N[2] * d];
 		const l = Math.hypot(...v);
@@ -491,51 +532,89 @@ export function chartTangent(n: V3, ua: number, va: number): [number, number, nu
 		const l = Math.hypot(...v) || 1;
 		return [v[0] / l, v[1] / l, v[2] / l];
 	};
-	// a smooth normal near a chart's edge can lie along the u (or v) axis: build the frame from the other one
-	let T = press(ua), B = press(va);
+	let T = press(uVec), B = press(vVec);
 	if (!T && B) T = unit(cross(B, N));
 	if (!T) T = unit(Math.abs(N[0]) < 0.9 ? cross(N, [1, 0, 0]) : cross(N, [0, 1, 0]));
 	if (!B) B = unit(cross(N, T));
+	return [T, B];
+}
+
+/** Tangent vector `(x, y, z, w)` from arbitrary 3D chart axes `(axisU, axisV)` for conformal charts. */
+export function chartTangentVec(n: V3, axisU: V3, axisV: V3): [number, number, number, number] {
+	const nl = Math.hypot(...n) || 1;
+	const N: V3 = [n[0] / nl, n[1] / nl, n[2] / nl];
+	const [T, B] = surfaceFrame(N, 0, 1, axisU, axisV);
 	const c: V3 = [N[1] * T[2] - N[2] * T[1], N[2] * T[0] - N[0] * T[2], N[0] * T[1] - N[1] * T[0]];
 	const w = c[0] * -B[0] + c[1] * -B[1] + c[2] * -B[2] >= 0 ? 1 : -1;
 	return [T[0], T[1], T[2], w];
 }
 
-/**
- * One texel of the normal and ORM maps. The relief comes from the part's
- * preset: its height is differentiated along the chart's own axes (the
- * world axes its UVs were projected on), which is the tangent frame an
- * engine rebuilds from those UVs. glTF's texture v runs down the image
- * while its normal map's green points up, so green is measured against -v.
- */
-export function writeMaps(o: number, D: Prim, p: V3, N: V3, ua: number, va: number, texel: number, nrm: Float32Array, orm: Float32Array) {
-	const here = presetAt(D, p, N);
-	orm[o * 3] = 1;
-	orm[o * 3 + 1] = here?.rough ?? D.roughness;
-	orm[o * 3 + 2] = here?.metal ?? D.metalness;
-	if (!here || !D.preset) {
-		nrm.set([0, 0, 1], o * 3);
-		return;
-	}
+/** The tangent of a vertex in a chart: the u axis pressed onto the surface, handed so the bitangent is -v. */
+export function chartTangent(n: V3, ua: number, va: number): [number, number, number, number] {
 	const axis = (k: number): V3 => [k === 0 ? 1 : 0, k === 1 ? 1 : 0, k === 2 ? 1 : 0];
-	// the tangent frame: the chart axes pressed onto the surface
-	const onPlane = (a: V3): V3 => {
-		const d = a[0] * N[0] + a[1] * N[1] + a[2] * N[2];
-		const v: V3 = [a[0] - N[0] * d, a[1] - N[1] * d, a[2] - N[2] * d];
-		const l = Math.hypot(...v) || 1;
-		return [v[0] / l, v[1] / l, v[2] / l];
-	};
-	const T = onPlane(axis(ua)), B = onPlane(axis(va));
-	const e = texel;
-	const h = (q: V3) => presetAt(D, q, N)!.height;
-	// the grooves are a tenth of the feature size deep at relief 1
-	const depth = D.preset.relief * D.preset.scale * 0.1;
-	const dhu = ((h([p[0] + T[0] * e, p[1] + T[1] * e, p[2] + T[2] * e]) - h([p[0] - T[0] * e, p[1] - T[1] * e, p[2] - T[2] * e])) / (2 * e)) * depth;
-	const dhv = ((h([p[0] + B[0] * e, p[1] + B[1] * e, p[2] + B[2] * e]) - h([p[0] - B[0] * e, p[1] - B[1] * e, p[2] - B[2] * e])) / (2 * e)) * depth;
-	// tangent space: x along +u, y along -v (up in the image), z out of the surface
-	const tx = -dhu, ty = dhv, tz = 1;
-	const l = Math.hypot(tx, ty, tz);
+	return chartTangentVec(n, axis(ua), axis(va));
+}
+
+/**
+ * One texel of the normal and ORM maps. Combines material preset height relief,
+ * SDF curvature weathering (roughness/metalness modulation), and optional
+ * High-to-Low SDF normal & AO baking. Returns effective AO.
+ */
+export function writeMaps(
+	o: number,
+	D: Prim,
+	p: V3,
+	N: V3,
+	ua: number,
+	va: number,
+	texel: number,
+	nrm: Float32Array,
+	orm: Float32Array,
+	axisU?: V3,
+	axisV?: V3,
+	curvature = 0,
+	ao = 1,
+	highCtx?: { high: Build; worldP: V3 }
+): number {
+	const here = presetAt(D, p, N);
+	let rough = here?.rough ?? D.roughness;
+	let metal = here?.metal ?? D.metalness;
+	if (D.weathering) {
+		const wOut = evaluateWeathering(D, D.color, rough, metal, p, N, curvature, ao);
+		rough = wOut.roughness;
+		metal = wOut.metalness;
+	}
+	let effAo = ao;
+	const [T, B] = surfaceFrame(N, ua, va, axisU, axisV);
+
+	let tx = 0, ty = 0, tz = 1;
+	if (highCtx) {
+		const hs = sampleHighFieldNormalAndAo(highCtx.high, highCtx.worldP, N);
+		effAo = Math.min(effAo, hs.ao);
+		tx = hs.n[0] * T[0] + hs.n[1] * T[1] + hs.n[2] * T[2];
+		ty = -(hs.n[0] * B[0] + hs.n[1] * B[1] + hs.n[2] * B[2]);
+		tz = Math.max(0.05, hs.n[0] * N[0] + hs.n[1] * N[1] + hs.n[2] * N[2]);
+	}
+
+	orm[o * 3] = highCtx ? effAo : 1;
+	orm[o * 3 + 1] = rough;
+	orm[o * 3 + 2] = metal;
+
+	if (here && D.preset) {
+		const e = texel;
+		const h = (q: V3) => presetAt(D, q, N)!.height;
+		// the grooves are a tenth of the feature size deep at relief 1
+		const depth = D.preset.relief * D.preset.scale * 0.1;
+		const dhu = ((h([p[0] + T[0] * e, p[1] + T[1] * e, p[2] + T[2] * e]) - h([p[0] - T[0] * e, p[1] - T[1] * e, p[2] - T[2] * e])) / (2 * e)) * depth;
+		const dhv = ((h([p[0] + B[0] * e, p[1] + B[1] * e, p[2] + B[2] * e]) - h([p[0] - B[0] * e, p[1] - B[1] * e, p[2] - B[2] * e])) / (2 * e)) * depth;
+		// tangent space: x along +u, y along -v (up in the image), z out of the surface
+		tx += -dhu;
+		ty += dhv;
+	}
+
+	const l = Math.hypot(tx, ty, tz) || 1;
 	nrm[o * 3] = tx / l;
 	nrm[o * 3 + 1] = ty / l;
 	nrm[o * 3 + 2] = tz / l;
+	return effAo;
 }

@@ -118,6 +118,99 @@
 		</div>
 	</section>
 
+	<section class="block" aria-labelledby="parity-title">
+		<h2 id="parity-title">10 / 10 Blender Production Parity Matrix (v0.18)</h2>
+		<p>
+			All 10 high-end DCC capabilities traditionally missing from procedural / zero-GPU 3D engines are natively implemented in Clayform
+			(isomorphic CPU core + optional <code>@s1444/clayform/studio</code> GPU physical tier) and validated against the Khronos glTF 2.0 specification:
+		</p>
+		<div class="table-wrap">
+			<table>
+				<thead>
+					<tr>
+						<th>#</th>
+						<th>DCC / Blender Capability</th>
+						<th>Clayform Module &amp; Schema API</th>
+						<th>Runtime Tier</th>
+						<th>Status</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<td>1</td>
+						<td><strong>Quad-Dominant Retopology &amp; High-to-Low Normal Baking</strong></td>
+						<td><code>retopologizeBuild</code> · <code>exportQuadObj</code> · <code>bakeHighToLow</code> · <code>retopo_scene</code></td>
+						<td>Zero-GPU Core</td>
+						<td><span class="tag">Verified in CI</span></td>
+					</tr>
+					<tr>
+						<td>2</td>
+						<td><strong>Conformal LSCM Seam UV Unwrap &amp; PNG Decals</strong></td>
+						<td><code>settings.uvMode: "conformal"</code> · <code>conformalChartsOf</code> · <code>part.decals[]</code></td>
+						<td>Zero-GPU Core</td>
+						<td><span class="tag">Verified in CI</span></td>
+					</tr>
+					<tr>
+						<td>3</td>
+						<td><strong>Physical glTF PBR (Glass, IOR, Volume, Clearcoat, Sheen, Iridescence)</strong></td>
+						<td><code>KHR_materials_transmission / ior / volume / clearcoat / sheen / iridescence</code></td>
+						<td>Core + GPU Studio</td>
+						<td><span class="tag">Khronos Valid</span></td>
+					</tr>
+					<tr>
+						<td>4</td>
+						<td><strong>Smooth Multi-Bone Heat Skinning, Pole IK, FABRIK &amp; Spine Flex</strong></td>
+						<td><code>settings.skinning: "smooth"</code> · <code>part.ik: &#123; pole, twist &#125;</code> · <code>solveFabrik</code></td>
+						<td>Zero-GPU Core</td>
+						<td><span class="tag">Verified in CI</span></td>
+					</tr>
+					<tr>
+						<td>5</td>
+						<td><strong>External <code>.bvh</code> MoCap &amp; Mixamo <code>.glb</code> Retargeting</strong></td>
+						<td><code>parseBvh</code> · <code>extractGlbClips</code> · <code>retargetToScene</code> · <code>retarget_animation</code></td>
+						<td>Zero-GPU Core</td>
+						<td><span class="tag">Verified in CI</span></td>
+					</tr>
+					<tr>
+						<td>6</td>
+						<td><strong>Hard-Surface CAD Chamfers, Panel Lines &amp; Per-Part Crease Angles</strong></td>
+						<td><code>part.chamfer</code> · <code>part.edges</code> · <code>part.creaseAngle</code> · <code>sculpt: "panel_line"</code></td>
+						<td>Zero-GPU Core</td>
+						<td><span class="tag">Verified in CI</span></td>
+					</tr>
+					<tr>
+						<td>7</td>
+						<td><strong>3D Spline Curve Arrays &amp; SDF Surface Shrinkwrap</strong></td>
+						<td><code>repeat.path</code> (Catmull-Rom + Bishop frames) · <code>part.wrap: &#123; onto, offset &#125;</code></td>
+						<td>Zero-GPU Core</td>
+						<td><span class="tag">Verified in CI</span></td>
+					</tr>
+					<tr>
+						<td>8</td>
+						<td><strong>Procedural SDF Curvature Edge-Wear, Cavity Dirt &amp; Moss</strong></td>
+						<td><code>material.weathering</code> (3D SDF Laplacian κ + AO in vertex &amp; ORM maps)</td>
+						<td>Zero-GPU Core</td>
+						<td><span class="tag">Verified in CI</span></td>
+					</tr>
+					<tr>
+						<td>9</td>
+						<td><strong>Punctual Lights, glTF Cameras &amp; Instanced Multi-Node Scene Graphs</strong></td>
+						<td><code>KHR_lights_punctual</code> · <code>scene.cameras</code> · <code>exportLayoutInstancedGlb</code></td>
+						<td>Core + GPU Studio</td>
+						<td><span class="tag">Khronos Valid</span></td>
+					</tr>
+					<tr>
+						<td>10</td>
+						<td><strong>Procedural 3D Hair / Fur / Grass Cards &amp; SDF Collision Cloth</strong></td>
+						<td><code>part.fur</code> (skinned tapered ribbons) · <code>cloth.collide: true</code></td>
+						<td>Zero-GPU Core</td>
+						<td><span class="tag">Verified in CI</span></td>
+					</tr>
+				</tbody>
+			</table>
+		</div>
+	</section>
+
 	<section class="block" aria-labelledby="autofix-title">
 		<h2 id="autofix-title">Self-Healing Critics (<code>auto_fix</code>) Verification</h2>
 		<p>

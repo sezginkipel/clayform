@@ -17,6 +17,7 @@ import { bodyField, compile, partDist, toLocal, toWorld, type Compiled, type Pri
 import type { V3 } from '../core/math.js';
 import { applyStyle } from '../core/style.js';
 import type { Expression, Part, Scene, Sculpt } from '../core/schema.js';
+import { projectClothOutOfBody } from '../hair-cloth.js';
 
 export interface MorphTarget {
 	id: string;
@@ -211,6 +212,14 @@ function flutterTargets(b: Build, m: MeshData, c: ClothTargets): MorphTarget[] {
 	const N = rot([0, 0, 1]);
 	const T = rot(along === 0 ? [c.pin === 'left' ? 1 : -1, 0, 0] : [0, c.pin === 'bottom' ? 1 : -1, 0]);
 	const phases = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2];
+	const wantCollide = pr.part.cloth?.collide === true || (pr.part.cloth?.gravity ?? 0) > 0;
+	const pinWeights = wantCollide ? new Float32Array(n) : null;
+	if (pinWeights) {
+		for (let v = 0; v < n; v++) {
+			const l = toLocal(pr, m.positions[v * 3] - b.offset[0], m.positions[v * 3 + 1] - b.offset[1], m.positions[v * 3 + 2] - b.offset[2]);
+			pinWeights[v] = Math.max(0, Math.min(1, c.pin === 'left' || c.pin === 'bottom' ? (l[along] - lo) / span : (hi - l[along]) / span));
+		}
+	}
 	return c.ids.map((id, i) => {
 		const dp = new Float32Array(n * 3), dn = new Float32Array(n * 3);
 		let moved = 0, max = 0;
@@ -228,8 +237,22 @@ function flutterTargets(b: Build, m: MeshData, c: ClothTargets): MorphTarget[] {
 			const side = m.normals[v * 3] * N[0] + m.normals[v * 3 + 1] * N[1] + m.normals[v * 3 + 2] * N[2];
 			const g = -slope * side;
 			dn.set([T[0] * g, T[1] * g, T[2] * g], v * 3);
-			if (Math.abs(h) > 1e-4) moved++;
-			max = Math.max(max, Math.abs(h));
+		}
+		if (pinWeights) {
+			projectClothOutOfBody(
+				b.compiled,
+				b.offset,
+				m.positions,
+				dp,
+				pinWeights,
+				pr.part.cloth?.gravity ?? 0.04,
+				Math.max(0.015, b.cell * 1.2)
+			);
+		}
+		for (let v = 0; v < n; v++) {
+			const d = Math.hypot(dp[v * 3], dp[v * 3 + 1], dp[v * 3 + 2]);
+			if (d > 1e-4) moved++;
+			max = Math.max(max, d);
 		}
 		return { id, dp, dn, moved, max };
 	});

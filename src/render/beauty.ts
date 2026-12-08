@@ -8,9 +8,10 @@
 
 import { buildRig, poseMeshes, sampleClip, type SampledClip } from '../anim/rig.js';
 import type { Build, MeshData } from '../core/build.js';
-import { norm, type RGB, type V3 } from '../core/math.js';
+import { resolveColor } from '../core/compile.js';
+import { norm, srgbToLinear, sub, type RGB, type V3 } from '../core/math.js';
 import { encodeApng, encodePng } from './png.js';
-import { rasterize, STUDIO, type Camera, type Lighting } from './raster.js';
+import { rasterize, STUDIO, type Camera, type Lighting, type PunctualLightEval } from './raster.js';
 import { shadesOf } from './views.js';
 
 export const LIGHTS = ['studio', 'sunset', 'overcast', 'night'] as const;
@@ -77,6 +78,8 @@ export interface BeautyOptions {
 	clip?: string;
 	/** seconds into the clip */
 	time?: number;
+	/** optional id of a camera from `scene.cameras` to frame from */
+	cameraId?: string;
 }
 
 export interface TurntableOptions extends BeautyOptions {
@@ -149,7 +152,39 @@ function frame(b: Build, draws: MeshData[], bounds: { min: V3; max: V3 }, yaw: n
 	const ex = bounds.max[0] - bounds.min[0], ez = bounds.max[2] - bounds.min[2], ey = bounds.max[1] - bounds.min[1];
 	const pad = Math.max(ex, ey, ez) * 0.06;
 	const framed = { min: [bounds.min[0] - pad, bounds.min[1], bounds.min[2] - pad] as V3, max: [bounds.max[0] + pad, bounds.max[1] + pad, bounds.max[2] + pad] as V3 };
-	const cam = fixed ?? fitCamera(framed, yaw, o.pitch ?? 18);
+
+	let sceneCam: Camera | undefined;
+	if (!fixed && o.cameraId) {
+		const sc = b.compiled.scene.cameras?.find((c) => c.id === o.cameraId);
+		if (sc) {
+			sceneCam = {
+				eye: sc.position,
+				target: sc.target ?? [0, 0.5, 0],
+				up: [0, 1, 0],
+				ortho: sc.type === 'orthographic',
+				fov: sc.fov ?? 38,
+				halfHeight: sc.zoom ?? 1
+			};
+		}
+	}
+	const cam = fixed ?? sceneCam ?? fitCamera(framed, yaw, o.pitch ?? 18);
+
+	const punctualLights: PunctualLightEval[] | undefined = b.compiled.scene.lights?.map((l) => {
+		const pos: V3 = l.position ?? [2, 3, 2];
+		const tgt: V3 = l.target ?? [0, 0.5, 0];
+		const linCol = resolveColor(b.compiled.scene, l.color, '#ffffff').map(srgbToLinear) as RGB;
+		return {
+			type: l.type,
+			color: linCol,
+			intensity: l.intensity ?? 2.5,
+			position: pos,
+			dir: norm(sub(tgt, pos)),
+			range: l.range,
+			innerCos: Math.cos(((l.innerConeAngle ?? 20) * Math.PI) / 180),
+			outerCos: Math.cos(((l.outerConeAngle ?? 38) * Math.PI) / 180)
+		};
+	});
+
 	const img = rasterize(draws, shadesOf(b), cam, {
 		width: size,
 		height: size,
@@ -164,6 +199,7 @@ function frame(b: Build, draws: MeshData[], bounds: { min: V3; max: V3 }, yaw: n
 		softShadows: true,
 		ssaa: o.ssaa ?? 3,
 		light: L,
+		punctualLights,
 		background: bg
 	});
 	return img.data;

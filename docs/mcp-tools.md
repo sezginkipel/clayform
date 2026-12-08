@@ -69,7 +69,9 @@ changed and the critics, plus a three-quarter image when `render: true`.
 | `add_sculpt` · `update_sculpt` · `remove_sculpt` | `sculpt` / `id`, `set` / `id` |
 | `add_clip` · `update_clip` · `remove_clip` | `clip` / `id`, `set` / `id` |
 | `add_effect` · `update_effect` · `remove_effect` | `effect` / `id`, `set` / `id` |
-| `set_settings` | `set` |
+| `add_light` · `remove_light` · `set_lights` | `light` / `id` / `lights` (`KHR_lights_punctual` directional, point, spot) |
+| `add_camera` · `remove_camera` · `set_cameras` | `camera` / `id` / `cameras` (glTF perspective & orthographic camera nodes) |
+| `set_settings` | `set` (`resolution`, `edges`, `skinning: "blend"\|"smooth"`, `uvMode: "charts"\|"conformal"`, `gridSnap`, …) |
 | `set_palette` | `set` (a `null` value removes a color) |
 | `set_meta` | `name?`, `notes?` |
 | `replace` | `scene` (a whole document) |
@@ -254,5 +256,12 @@ Normalizes and grounds any static `.glb` or `.obj` mesh, binds smooth 4-bone ski
 `{ scene, engine?: "godot" | "unity", kind?: "character" | "prop" | "vehicle", slug?, godot_res_dir?, skeleton?, triangles?, dir? }`.
 Exports a ready-to-play game prefab bundle: `<slug>.glb` together with a Godot 4 `<slug>.tscn` (`CharacterBody3D` or `RigidBody3D` + `CapsuleShape3D`) and `<slug>.gd` controller calibrated to Clayform's planted gait speed (`extras.speed`, zero foot sliding) with `attach_to_socket`, or a Unity `<Pascal>Controller.cs` `MonoBehaviour`.
 
+## `retopo_scene`
 
+`{ scene, target_resolution?, high_resolution?, texture?, relax_passes?, dir? }`.
+Retopologizes a sculpted SDF scene into a clean quad-dominant low-poly mesh with tangential edge-loop relaxation projected onto the zero-level set, smooth heat-diffused multi-bone skin weights, Conformal LSCM UV unwrapping, and baked High-to-Low tangent-space normal, AO, weathering, and ORM maps (`<scene>_retopo.glb`, `<scene>_quad.obj`, `<scene>_normal.png`, `<scene>_orm.png`, `<scene>_albedo.png`). See [hyper-realism & retopology](realism.md).
 
+## `retarget_animation`
+
+`{ scene, anim_path?, bvh_text?, clip_id?, speed? }`.
+Imports an external `.bvh` motion-capture file (path or inline `bvh_text`) or an animated `.glb` file (Mixamo, Quaternius, KayKit), automatically maps humanoid/creature bones onto the Clayform rig (aligning T-pose vs A-pose limb vectors and scaling root hip stride by leg-length ratio to eliminate foot sliding), saves the clip on the scene, and returns a rendered 5-frame motion preview strip.

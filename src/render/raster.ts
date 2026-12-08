@@ -23,6 +23,25 @@ export interface Shade {
 	metalness: number;
 	emissive: RGB | null;
 	emissiveStrength: number;
+	opacity?: number;
+	transmission?: number;
+	ior?: number;
+	clearcoat?: number;
+	clearcoatRoughness?: number;
+	sheen?: number;
+	sheenColor?: RGB | null;
+	iridescence?: number;
+}
+
+export interface PunctualLightEval {
+	type: 'directional' | 'point' | 'spot';
+	color: RGB;
+	intensity: number;
+	position: V3;
+	dir: V3;
+	range?: number;
+	innerCos?: number;
+	outerCos?: number;
 }
 
 export interface Camera {
@@ -56,6 +75,8 @@ export interface RasterOptions {
 	ids?: boolean;
 	/** the lights (default: the studio set every other render uses) */
 	light?: Lighting;
+	/** optional punctual lights from scene.lights */
+	punctualLights?: PunctualLightEval[];
 	/** shadows from a shadow map: the model shades itself, and the ground shadow is soft and exact (default off) */
 	softShadows?: boolean;
 	/** the grid on the ground (default on) */
@@ -373,28 +394,92 @@ function shadeMesh(
 	const lin: RGB = [srgbToLinear(base[0]), srgbToLinear(base[1]), srgbToLinear(base[2])];
 	const sh = shades[prim] ?? { roughness: 0.75, metalness: 0, emissive: null, emissiveStrength: 1 };
 	const V: V3 = [-rd[0], -rd[1], -rd[2]];
+	const ndv = Math.max(0.001, dot(n, V));
 	const ndl = Math.max(0, dot(n, KEY)) * vis;
 	const ndf = Math.max(0, dot(n, FILL));
-	const rim = Math.pow(1 - Math.max(0, dot(n, V)), 3) * 0.22 + Math.max(0, dot(n, RIM)) * 0.12;
+	const fresnel = Math.pow(1 - ndv, 5);
+	const rim = Math.pow(1 - ndv, 3) * 0.22 + Math.max(0, dot(n, RIM)) * 0.12;
 	const hemi = 0.5 + 0.5 * n[1];
-	const metal = o.mode === 'shaded' ? sh.metalness : 0;
-	const rough = o.mode === 'shaded' ? sh.roughness : 0.8;
+	const isPhys = o.mode === 'shaded';
+	const metal = isPhys ? sh.metalness : 0;
+	const rough = isPhys ? sh.roughness : 0.8;
+	const trans = isPhys ? (sh.transmission ?? 0) : 0;
+	const ior = isPhys ? (sh.ior ?? 1.5) : 1.5;
+	const clearcoat = isPhys ? (sh.clearcoat ?? 0) : 0;
+	const ccRough = isPhys ? (sh.clearcoatRoughness ?? 0.08) : 0.08;
+	const sheen = isPhys ? (sh.sheen ?? 0) : 0;
+	const irid = isPhys ? (sh.iridescence ?? 0) : 0;
+
 	const out: RGB = [0, 0, 0];
 	const hv = norm([KEY[0] + V[0], KEY[1] + V[1], KEY[2] + V[2]]);
 	const gloss = 1 - rough;
 	const shin = 4 + gloss * gloss * 160;
 	const spec = Math.pow(Math.max(0, dot(n, hv)), shin) * ((shin + 8) / 25) * ndl * (0.15 + gloss * 0.85);
+	const ccGloss = 1 - ccRough;
+	const ccShin = 8 + ccGloss * ccGloss * 260;
+	const ccSpec = clearcoat > 0 ? clearcoat * 0.08 * Math.pow(Math.max(0, dot(n, hv)), ccShin) * ((ccShin + 8) / 22) * ndl : 0;
+
 	const refl = 2 * dot(n, V);
 	const ry = refl * n[1] - V[1];
 	const env = 0.35 + 0.45 * clamp(ry * 0.5 + 0.5, 0, 1);
+
+	// Optional punctual lights from scene.lights
+	const pDiff: RGB = [0, 0, 0];
+	const pSpec: RGB = [0, 0, 0];
+	if (isPhys && o.punctualLights?.length) {
+		const wp = pointOn(d, tri, b1, b2);
+		for (const pl of o.punctualLights) {
+			let lDir: V3;
+			let att = pl.intensity * 0.28;
+			if (pl.type === 'directional') {
+				lDir = [-pl.dir[0], -pl.dir[1], -pl.dir[2]];
+			} else {
+				const toL = sub(pl.position, wp);
+				const dist = Math.max(0.05, Math.hypot(toL[0], toL[1], toL[2]));
+				lDir = [toL[0] / dist, toL[1] / dist, toL[2] / dist];
+				att /= 1 + dist * dist * 0.65;
+				if (pl.range && dist > pl.range) att = 0;
+				if (pl.type === 'spot' && att > 0) {
+					const cosTheta = -(lDir[0] * pl.dir[0] + lDir[1] * pl.dir[1] + lDir[2] * pl.dir[2]);
+					const ic = pl.innerCos ?? 0.94, oc = pl.outerCos ?? 0.78;
+					att *= clamp((cosTheta - oc) / Math.max(1e-4, ic - oc), 0, 1);
+				}
+			}
+			if (att <= 1e-4) continue;
+			const pNdl = Math.max(0, dot(n, lDir));
+			if (pNdl <= 0) continue;
+			const pHv = norm([lDir[0] + V[0], lDir[1] + V[1], lDir[2] + V[2]]);
+			const pSp = Math.pow(Math.max(0, dot(n, pHv)), shin) * ((shin + 8) / 30) * pNdl;
+			for (let c = 0; c < 3; c++) {
+				pDiff[c] += pl.color[c] * att * pNdl;
+				pSpec[c] += pl.color[c] * att * pSp;
+			}
+		}
+	}
+
+	const dielF0 = Math.pow((ior - 1) / (ior + 1), 2);
+	const sheenLin: RGB | null = sheen > 0 ? (sh.sheenColor ? [srgbToLinear(sh.sheenColor[0]), srgbToLinear(sh.sheenColor[1]), srgbToLinear(sh.sheenColor[2])] : lin) : null;
+	const iridPhase = (1 - ndv) * 6.0;
+	const iridTint: RGB = [0.5 + 0.5 * Math.cos(iridPhase), 0.5 + 0.5 * Math.cos(iridPhase + 2.094), 0.5 + 0.5 * Math.cos(iridPhase + 4.188)];
+
 	for (let c = 0; c < 3; c++) {
 		const alb = lin[c];
 		const sky = L.sky[c] * hemi + L.groundBounce[c] * (1 - hemi);
-		const diff = alb * (1 - metal) * (ndl * L.keyColor[c] * 1.05 + ndf * L.fillColor[c] * 0.35 + sky * 0.62 * ao);
-		const f0 = 0.04 * (1 - metal) + alb * metal;
-		const sp = f0 * spec + metal * alb * env * 0.9 * ao;
-		out[c] = diff * (0.55 + 0.45 * ao) + sp + rim * alb * 0.8;
-		if (sh.emissive && o.mode === 'shaded') out[c] += srgbToLinear(sh.emissive[c]) * sh.emissiveStrength;
+		const diff = alb * (1 - metal) * (1 - trans * 0.85) * (ndl * L.keyColor[c] * 1.05 + ndf * L.fillColor[c] * 0.35 + pDiff[c] + sky * 0.62 * ao);
+		const f0 = dielF0 * (1 - metal) + alb * metal;
+		const fTerm = f0 + (1 - f0) * fresnel * (trans > 0 ? 0.85 : 0.25);
+		const sp = fTerm * (spec + pSpec[c]) + metal * alb * env * 0.9 * ao + ccSpec + clearcoat * 0.14 * fresnel * L.sky[c];
+		let refr = 0;
+		if (trans > 0) {
+			// Refracted environment ray bent by 1/ior through dielectric medium, attenuated by base color
+			const refrY = clamp(-rd[1] * (1 / ior) - n[1] * (1 - 1 / ior), -1, 1);
+			const bgEnv = L.bgBottom[c] + (L.bgTop[c] - L.bgBottom[c]) * (refrY * 0.5 + 0.5);
+			refr = trans * (1 - fTerm) * bgEnv * (0.25 + 0.75 * alb) * 0.95;
+		}
+		const sheenTerm = sheenLin ? sheen * Math.pow(1 - ndv, 3.5) * sheenLin[c] * 0.55 : 0;
+		const iridTerm = irid > 0 ? irid * fresnel * iridTint[c] * 0.35 : 0;
+		out[c] = diff * (0.55 + 0.45 * ao) + sp + refr + sheenTerm + iridTerm + rim * alb * (1 - trans * 0.6) * 0.8;
+		if (sh.emissive && isPhys) out[c] += srgbToLinear(sh.emissive[c]) * sh.emissiveStrength;
 	}
 	return [linearToSrgb(aces(out[0] * L.exposure)), linearToSrgb(aces(out[1] * L.exposure)), linearToSrgb(aces(out[2] * L.exposure))];
 }

@@ -6,12 +6,16 @@ import {
 	emptyScene,
 	expandMacro,
 	exportPrefab,
+	exportQuadObj,
 	exportWebComponent,
 	extractFixes,
 	getTemplate,
 	LIBRARY,
 	MACROS,
+	parseBvh,
 	parseScene,
+	retargetToScene,
+	retopologizeBuild,
 	svgToParts,
 	TEMPLATES,
 	VERSION,
@@ -111,6 +115,35 @@ const MCP_TOOLS = [
 				scene: { type: 'object' },
 				engine: { type: 'string', enum: ['godot', 'unity'] },
 				kind: { type: 'string', enum: ['character', 'prop', 'vehicle'] }
+			}
+		}
+	},
+	{
+		name: 'retopo_scene',
+		description:
+			'Retopologize a clayform/1 scene or template into clean 4-vertex quad-dominant topology with tangential SDF relaxation and export Wavefront quad .obj.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				template: { type: 'string' },
+				scene: { type: 'object' },
+				target_resolution: { type: 'number' }
+			}
+		}
+	},
+	{
+		name: 'retarget_bvh',
+		description:
+			'Retarget a BioVision .bvh motion-capture string onto any clayform/1 character template or scene with T-pose alignment and anti-foot-slide stride scaling.',
+		inputSchema: {
+			type: 'object',
+			required: ['bvh'],
+			properties: {
+				template: { type: 'string' },
+				scene: { type: 'object' },
+				bvh: { type: 'string' },
+				clip_id: { type: 'string' },
+				speed: { type: 'number' }
 			}
 		}
 	}
@@ -232,6 +265,59 @@ function executeAction(name: string, args: Record<string, any> = {}): Record<str
 					.map((f) => ({ filename: f.filename, content: f.content }))
 			};
 		}
+		case 'retopo_scene': {
+			let targetScene;
+			if (typeof args.template === 'string') {
+				const tpl = getTemplate(args.template);
+				if (!tpl) throw new Error(`Unknown template "${args.template}"`);
+				targetScene = tpl.scene;
+			} else if (args.scene) {
+				const parsed = parseScene(args.scene);
+				if (!parsed.ok) throw new Error(parsed.error);
+				targetScene = parsed.scene;
+			} else {
+				targetScene = getTemplate('knight')!.scene;
+			}
+			const res = Math.max(16, Math.min(64, Number(args.target_resolution ?? 32)));
+			const retopo = retopologizeBuild(targetScene, { targetResolution: res });
+			const quadObj = exportQuadObj(retopo);
+			return {
+				quadCount: retopo.quadCount,
+				triangleCount: retopo.triangleCount,
+				quadRatio: Number(((retopo.quadCount * 2) / Math.max(1, retopo.triangleCount)).toFixed(3)),
+				quadObjPreview: quadObj.slice(0, 2400),
+				quadObjBytes: quadObj.length
+			};
+		}
+		case 'retarget_bvh': {
+			if (typeof args.bvh !== 'string' || !args.bvh.trim()) throw new Error('bvh string is required');
+			let targetScene;
+			if (typeof args.template === 'string') {
+				const tpl = getTemplate(args.template);
+				if (!tpl) throw new Error(`Unknown template "${args.template}"`);
+				targetScene = tpl.scene;
+			} else if (args.scene) {
+				const parsed = parseScene(args.scene);
+				if (!parsed.ok) throw new Error(parsed.error);
+				targetScene = parsed.scene;
+			} else {
+				targetScene = getTemplate('knight')!.scene;
+			}
+			const src = parseBvh(args.bvh, typeof args.clip_id === 'string' ? args.clip_id : 'mocap');
+			const retargeted = retargetToScene(targetScene, src, {
+				clipId: typeof args.clip_id === 'string' ? args.clip_id : undefined,
+				speed: typeof args.speed === 'number' ? args.speed : 1
+			});
+			return {
+				clipId: retargeted.clip.id,
+				duration: retargeted.clip.duration,
+				fps: retargeted.clip.fps,
+				strideScale: retargeted.strideScale,
+				mappedBones: retargeted.mappedBones,
+				trackCount: retargeted.clip.tracks?.length ?? 0,
+				scene: retargeted.scene
+			};
+		}
 		default:
 			throw new Error(`Unknown action/tool "${name}". Available: ${MCP_TOOLS.map((t) => t.name).join(', ')}`);
 	}
@@ -250,6 +336,7 @@ export const GET: RequestHandler = async () => {
 				npm: NPM,
 				repository: REPO,
 				browserSdk: '@s1444/clayform/browser',
+				studioSdk: '@s1444/clayform/studio',
 				endpoints: {
 					agent: `${SITE_URL}/api/agent`,
 					openapi: `${SITE_URL}/openapi.json`,

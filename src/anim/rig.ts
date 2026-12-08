@@ -20,7 +20,7 @@ import {
 	type M4, type Quat, type V3
 } from '../core/math.js';
 import type { Clip } from '../core/schema.js';
-import { footPath, rigidLeg, twoBoneArm, twoBoneLeg } from './ik.js';
+import { footPath, rigidLeg, solveFabrik, twoBoneArm, twoBoneLeg } from './ik.js';
 import { clothTargets, expressionProblems, meshMorphs } from './morph.js';
 
 export interface Joint {
@@ -302,7 +302,8 @@ function drivers(b: Build, rig: Rig, clip: Clip): { period: number; drive: Map<n
 				const tp = sub(m4Point(m4Invert(Wp), target), jt.local);
 				if (c.knee) {
 					const kn = sub(c.knee, c.hip);
-					const s2 = twoBoneLeg([kn[1], kn[2]], [k.rest[1], k.rest[2]], [tp[1], tp[2]]);
+					const poleZ = prims[jt.prim]?.ik?.pole?.[2];
+					const s2 = twoBoneLeg([kn[1], kn[2]], [k.rest[1], k.rest[2]], [tp[1], tp[2]], poleZ);
 					memo = { hip: qAxisAngle(X, s2.hip), knee: s2.knee, flat: qAxisAngle(X, -(s2.hip + s2.knee)) };
 				} else {
 					const a = rigidLeg([k.rest[1], k.rest[2]], [tp[1], tp[2]]);
@@ -470,7 +471,8 @@ function drivers(b: Build, rig: Rig, clip: Clip): { period: number; drive: Map<n
 				const wgt = weight(t);
 				if (c.knee) {
 					const kn = sub(c.knee, c.hip);
-					const s2 = twoBoneLeg([kn[1], kn[2]], [rest[1], rest[2]], [tp[1], tp[2]]);
+					const poleZ = prims[jt.prim]?.ik?.pole?.[2];
+					const s2 = twoBoneLeg([kn[1], kn[2]], [rest[1], rest[2]], [tp[1], tp[2]], poleZ);
 					const hip = qSlerp(qIdentity(), qAxisAngle(X, s2.hip), wgt), knee = qSlerp(qIdentity(), qAxisAngle(X, s2.knee), wgt);
 					memo = { hip, knee, flat: level(qMul(hip, knee), t, wgt) };
 				} else {
@@ -532,17 +534,48 @@ function drivers(b: Build, rig: Rig, clip: Clip): { period: number; drive: Map<n
 		return best;
 	}
 	/**
-	 * Put a hand on a point: a one-piece arm turns to aim its tip at it, an
-	 * arm in two parts (an `arm` under an `arm`) bends at the elbow to touch
-	 * it. `straight` keeps the elbow straight (pointing). Solved against the
-	 * pose of everything above the arm, so a lean or a walk is taken into account.
+	 * Put a hand on a point:
+	 * - 1-part arm aims its tip directly;
+	 * - 2-part arm solves analytic 3D two-bone IK with pole target (`arm.ik?.pole`) & forearm twist (`arm.ik?.twist`);
+	 * - 3+-part chain (multi-segment arm/tentacle) solves 3D FABRIK across all joints!
 	 */
 	function reachArm(arm: Prim, goal: (t: number) => V3, weight: (t: number) => number, straight = false) {
+		const chain: Prim[] = [arm];
+		let cur = arm;
+		while (true) {
+			const next = prims.find((p) => p.parent === cur.index && p.role === 'arm' && !p.hidden);
+			if (!next) break;
+			chain.push(next);
+			cur = next;
+		}
 		const top = j(arm), jt = rig.joints[top];
 		const shoulder = jt.rest;
-		const fore = prims.find((p) => p.parent === arm.index && p.role === 'arm');
 		const tip = tipOf(subtreeOf(arm.index), shoulder);
 		const s = sideOf(arm, cx);
+		const poleVec: V3 = arm.ik?.pole ?? [s * 0.4, -0.5, -1];
+		const forcePole = !!arm.ik?.pole;
+		const twistFrac = arm.ik?.twist ?? 0;
+
+		if (chain.length >= 3 && !straight) {
+			const restChain: V3[] = [[0, 0, 0], ...chain.slice(1).map((p) => sub(add(p.pivot, b.offset), shoulder)), sub(tip, shoulder)];
+			let memoT = NaN;
+			let memoRots: Quat[] = chain.map(() => qIdentity());
+			const solveN = (t: number) => {
+				if (t === memoT) return memoRots;
+				const wgt = weight(t);
+				const tp = sub(m4Point(m4Invert(worldAt(jt.parent, t)), goal(t)), jt.local);
+				const fab = solveFabrik(restChain, tp, { pole: poleVec, iterations: 14 });
+				memoRots = fab.rotations.map((q) => qSlerp(qIdentity(), q as Quat, wgt));
+				memoT = t;
+				return memoRots;
+			};
+			chain.forEach((p, idx) => {
+				set(j(p), (t) => ({ rot: solveN(t)[idx] }));
+			});
+			return;
+		}
+
+		const fore = chain[1];
 		let memoT = NaN, memo = { up: qIdentity(), low: qIdentity() };
 		const solve = (t: number) => {
 			if (t === memoT) return memo;
@@ -550,8 +583,15 @@ function drivers(b: Build, rig: Rig, clip: Clip): { period: number; drive: Map<n
 			const tp = sub(m4Point(m4Invert(worldAt(jt.parent, t)), goal(t)), jt.local);
 			if (fore && !straight) {
 				const elbow = add(fore.pivot, b.offset);
-				const r = twoBoneArm(sub(elbow, shoulder), sub(tip, elbow), tp, [s * 0.4, -0.5, -1]);
-				memo = { up: qSlerp(qIdentity(), r.shoulder, wgt), low: qSlerp(qIdentity(), r.elbow, wgt) };
+				const upperVec = sub(elbow, shoulder);
+				const lowerVec = sub(tip, elbow);
+				const r = twoBoneArm(upperVec, lowerVec, tp, poleVec, forcePole);
+				let lowQ = r.elbow as Quat;
+				if (twistFrac > 0) {
+					const foreAxis = norm(lowerVec);
+					lowQ = qMul(lowQ, qAxisAngle(foreAxis, twistFrac * 25 * DEG));
+				}
+				memo = { up: qSlerp(qIdentity(), r.shoulder as Quat, wgt), low: qSlerp(qIdentity(), lowQ, wgt) };
 			} else memo = { up: qSlerp(qIdentity(), qFromTo(sub(tip, shoulder), tp), wgt), low: qIdentity() };
 			memoT = t;
 			return memo;
@@ -742,6 +782,11 @@ function drivers(b: Build, rig: Rig, clip: Clip): { period: number; drive: Map<n
 					rot: qEuler([run ? 7 * amp : 0, 0, 2.5 * amp * w(t)])
 				}));
 			}
+			const upperSpine = prims.filter((p) => p.role === 'body' && p.parent >= 0 && prims[p.parent].role === 'body' && !p.hidden);
+			upperSpine.forEach((p, si) => {
+				const scale = (run ? 5.5 : 3.2) * amp / Math.max(1, upperSpine.length);
+				set(j(p), (t) => ({ rot: [(run ? 2.5 : 1.2) * amp * Math.cos(TAU * 2 * (t / period)), -scale * w(t, si * 0.05), -1.2 * amp * w(t)] }));
+			});
 			heads.forEach((p) => set(j(p), (t) => ({ rot: [-2.5 * amp * Math.cos(TAU * 2 * (t / period)), 3 * amp * w(t), 0] })));
 			tails.forEach((p) => set(j(p), (t) => ({ rot: [0, 14 * amp * w(t, 0.25), 0] })));
 			wings.forEach((p) => set(j(p), (t) => ({ rot: [0, 0, sideOf(p, cx) * 6 * amp * w(t, 0.25)] })));
@@ -751,6 +796,16 @@ function drivers(b: Build, rig: Rig, clip: Clip): { period: number; drive: Map<n
 		}
 		case 'idle': {
 			set(R, (t) => ({ off: [0, h * 0.006 * amp * (0.5 - 0.5 * Math.cos(TAU * (t / period))), 0] }));
+			const upperSpine = prims.filter((p) => p.role === 'body' && p.parent >= 0 && prims[p.parent].role === 'body' && !p.hidden);
+			upperSpine.forEach((p) =>
+				set(j(p), (t) => {
+					const br = 0.5 - 0.5 * Math.cos(TAU * (t / period));
+					return {
+						rot: [-1.8 * amp * br, 1.2 * amp * Math.sin(TAU * (t / period) * 0.5), 0],
+						scl: [1 + 0.01 * amp * br, 1 + 0.005 * amp * br, 1 + 0.014 * amp * br]
+					};
+				})
+			);
 			heads.forEach((p) => set(j(p), (t) => ({ rot: [2 * amp * w(t, 0.1), 7 * amp * Math.sin(TAU * (t / period) * 0.5), 0] })));
 			topArms.forEach((p) => set(j(p), (t) => ({ rot: [3 * amp * w(t, 0.2), 0, sideOf(p, cx) * 2 * amp * w(t)] })));
 			tails.forEach((p) => set(j(p), (t) => ({ rot: [0, 10 * amp * w(t), 0] })));

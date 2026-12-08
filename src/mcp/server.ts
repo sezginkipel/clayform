@@ -156,6 +156,8 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 				.optional()
 				.describe('bone names: one per part (default), or the standard humanoid set so Unity Humanoid, Mixamo or Unreal retarget clips onto the character (needs a body, head, two arms, two legs or a robe to the ground)'),
 			texture: z.number().int().min(64).max(8192).optional().describe('bake colors into a texture of this many pixels (e.g. 1024) with UVs, for engines whose default material ignores vertex colors'),
+			uv_mode: z.enum(['charts', 'conformal']).optional().describe('UV unwrapping mode when baking textures: charts (fast 6-axis planar) or conformal (harmonic LSCM seam-cut)'),
+			quad_obj: z.boolean().optional().describe('when format is "obj", export clean 4-vertex quad-dominant Wavefront .obj faces via retopologizeBuild'),
 			shading: z.enum(['smooth', 'flat', 'toon']).optional().describe('smooth (default) · flat: faceted low-poly normals · toon: light baked in bands, unlit material'),
 			bands: z.number().int().min(2).max(8).optional().describe('light steps for toon shading (default 3)'),
 			outline: z.number().min(0).max(0.2).optional().describe('inverted-hull outline this many meters wide, e.g. 0.01 (toon look)'),
@@ -181,7 +183,7 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 
 	server.registerTool('set_layout', {
 		title: 'Place many objects',
-		description: 'Create or replace a layout: many scenes or templates placed together (a street, a dungeon corner, a forest patch). layout = { format: "clayform-layout/1", name, settle: true (drop items onto the ground and each other), items: [{ id, scene, position: [x, z] or [x, y, z], rotation (yaw deg), scale, fixed (stays put with settle) }], patterns: [{ id, scene, type: row|grid|circle|scatter, count, spacing, columns, radius, area: [w, d], origin: [x, z], direction, rotate: none|random|face_center|face_out|deg, scaleJitter, minGap, seed }] }. scene is a workspace scene id, a template id or a .clay.json path.',
+		description: 'Create or replace a layout: many scenes or templates placed together (a street, a dungeon corner, a forest patch). layout = { format: "clayform-layout/1", name, settle: true (drop items onto the ground and each other), items: [{ id, scene, position: [x, z] or [x, y, z], rotation (yaw deg), scale, fixed (stays put with settle) }], patterns: [{ id, scene, type: row|grid|circle|scatter, count, spacing, columns, radius, area: [w, d], origin: [x, z], direction, rotate: none|random|face_center|face_out|deg, scaleJitter, minGap, seed }], lights?: [...], cameras?: [...] }. scene is a workspace scene id, a template id or a .clay.json path.',
 		inputSchema: { name: z.string().min(1).max(80), layout: z.record(z.string(), z.unknown()) }
 	}, (a) => t.setLayout(a));
 
@@ -193,8 +195,13 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 
 	server.registerTool('export_layout', {
 		title: 'Export a layout',
-		description: 'Write the whole layout as one GLB, one node per item. triangles is a budget per distinct scene.',
-		inputSchema: { layout: z.string(), path: z.string().optional(), triangles: z.number().int().min(100).max(2_000_000).optional() }
+		description: 'Write the whole layout as one GLB. Set instanced: true to store each distinct scene mesh once and emit transform nodes per instance (90% smaller multi-object GLBs) plus KHR_lights_punctual and cameras.',
+		inputSchema: {
+			layout: z.string(),
+			path: z.string().optional(),
+			triangles: z.number().int().min(100).max(2_000_000).optional(),
+			instanced: z.boolean().optional().describe('share one glTF mesh per distinct scene across all placed instance nodes')
+		}
 	}, (a) => t.exportLayout(a));
 
 	server.registerTool('history', {
@@ -379,6 +386,33 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 			dir: z.string().optional()
 		}
 	}, (a) => t.exportPrefabTool(a));
+
+	server.registerTool('retopo_scene', {
+		title: 'Quad-dominant retopology & high-to-low normal/ORM baking',
+		description:
+			'Retopologize a sculpted SDF scene into a clean quad-dominant low-poly mesh with tangential edge-loop relaxation, smooth multi-bone heat skinning, conformal LSCM UV unwrapping, and baked High-to-Low tangent-space normal, AO, weathering, and ORM maps (<scene>_retopo.glb + <scene>_quad.obj).',
+		inputSchema: {
+			scene,
+			target_resolution: z.number().int().min(16).max(96).optional().describe('low-poly quad grid resolution (default 36)'),
+			high_resolution: z.number().int().min(64).max(220).optional().describe('high-poly SDF resolution for normal/AO baking (default 112)'),
+			texture: z.number().int().min(128).max(4096).optional().describe('atlas size in pixels (default 1024)'),
+			relax_passes: z.number().int().min(0).max(16).optional().describe('tangential SDF-projected quad relaxation passes (default 4)'),
+			dir: z.string().optional()
+		}
+	}, (a) => t.retopoScene(a));
+
+	server.registerTool('retarget_animation', {
+		title: 'Import and retarget external .bvh MoCap or .glb (Mixamo/Quaternius) animations',
+		description:
+			'Import a .bvh motion-capture file (path or inline bvh_text) or an animated .glb file (Mixamo, Quaternius, KayKit), automatically match humanoid/creature bones onto the Clayform scene rig (aligning T-pose vs A-pose limb vectors and scaling hip stride to prevent foot sliding), save the clip into the scene, and render a motion preview strip.',
+		inputSchema: {
+			scene,
+			anim_path: z.string().optional().describe('path to .bvh or .glb animation file'),
+			bvh_text: z.string().optional().describe('inline .bvh motion-capture text'),
+			clip_id: z.string().optional().describe('clip id to save on the scene (defaults to animation name or "mocap")'),
+			speed: z.number().min(0.05).max(10).optional().describe('playback speed multiplier (default 1)')
+		}
+	}, (a) => t.retargetAnimation(a));
 
 	return { server, tools: t };
 }

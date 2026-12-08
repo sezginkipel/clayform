@@ -46,12 +46,12 @@
 					priceCurrency: 'USD'
 				},
 				featureList: [
-					'Model, sculpt, rig and animate 3D assets from declarative JSON parts',
-					'Browser SDK (@s1444/clayform/browser) + Svelte 5 / React / HTML 3D hero component export',
-					'2D SVG logo & icon to beveled 3D extrusion with automatic hole carving',
-					'8-direction 2.5D isometric sprite sheet + 2D normal map + Godot 4 SpriteFrames baker',
-					'3D Voronoi fracture & damage states + static mesh auto-rigging',
-					'47 verified starter templates, 5 parametric macros, and 28 modular parts'
+					'Hyper-realistic glTF 2.0 PBR: refractive glass transmission, IOR, volume absorption, clearcoat, sheen, iridescence & SDF curvature weathering',
+					'Clean quad-dominant retopology (exportQuadObj), Conformal LSCM UV unwrapping, PNG decals & High-to-Low normal/ORM baking',
+					'Smooth heat-diffusion multi-bone skinning, pole-target & 3D FABRIK IK, external .bvh MoCap & Mixamo .glb animation retargeting',
+					'Procedural 3D hair/fur/grass cards, SDF body-collision cloth, 3D Catmull-Rom curve arrays, surface shrinkwrap & 45-deg CAD chamfers',
+					'Zero-GPU core (@s1444/clayform & /browser) + optional @s1444/clayform/studio GPU Three.js physical rendering tier',
+					'Playable Godot 4 (.tscn + .gd) & Unity (Controller.cs) prefabs, instanced multi-node scene graphs, and Svelte/Threlte/React/R3F web heroes'
 				],
 				potentialAction: {
 					'@type': 'ViewAction',
@@ -86,21 +86,22 @@
 
 <main id="main">
 	<section class="lead">
-		<p class="eyebrow">Open source · Node + Browser SDK &amp; MCP server · Apache-2.0</p>
-		<h1>Let your agent model, rig and animate in 3D — for games and the web.</h1>
+		<p class="eyebrow">Open source · Zero-GPU Core + Optional Physical GPU Studio · Node, Browser &amp; MCP · Apache-2.0</p>
+		<h1>Hyper-realistic 3D modeling, retopology and animation — built for AI agents, games and the web.</h1>
 		<p class="sub">
-			The agent writes a scene in named parts, inspects renders and self-healing critics, and exports rigged glTF for Godot, Unity &amp;
-			Unreal, 8-direction 2.5D sprite sheets, or interactive Svelte &amp; React 3D hero components. No Blender, no GPU.
+			Author semantic 3D scenes with refractive glass, clearcoat, SDF curvature weathering, fur cards, collision cloth, and CAD chamfers.
+			Quad-retopologize and bake High-to-Low normal maps, retarget <code>.bvh</code> &amp; Mixamo <code>.glb</code> animations, and export
+			Khronos-valid glTF, playable Godot/Unity prefabs, or Svelte, Threlte, React &amp; R3F components.
 		</p>
 		<div class="install">
 			<code aria-label="Install command">{INSTALL}</code>
 			<button type="button" data-agent-action="copy-install" onclick={copy}>{copied ? 'Copied' : 'Copy the command'}</button>
 		</div>
 		<p class="then">
-			Then ask for something: <em>"Make a goblin from the biped template, green skin, pointy ears, with a walk cycle."</em>
-			<a href="/play" data-agent-action="open-playground">Open 3D Studio →</a>
-			<a href="/benchmark">Benchmarks</a>
-			<a href="/docs/getting-started">Getting started</a>
+			Then ask for something: <em>"Build a weathered mech with panel lines and glass cockpit, retarget dance.bvh, and bake a low-poly quad GLB."</em>
+			<a href="/play" data-agent-action="open-playground">Open Hyper-Real 3D Studio →</a>
+			<a href="/docs/realism">Hyper-Realism Guide</a>
+			<a href="/benchmark">10/10 Blender Parity</a>
 		</p>
 	</section>
 
@@ -182,43 +183,43 @@
 	{/if}
 
 	<section class="more" aria-labelledby="more-title">
-		<h2 id="more-title">Built for game devs, AI modelers, and web builders</h2>
+		<h2 id="more-title">Full Blender-grade production depth — zero-GPU core, optional GPU physical studio</h2>
 		<dl>
 			<div>
-				<dt><a href="/play">Browser SDF Studio</a></dt>
-				<dd>Real-time <code>@s1444/clayform/browser</code> SDF meshing, IK clips, SVG-to-3D extrusion, and Voronoi fracture right in the browser.</dd>
+				<dt><a href="/docs/realism#1-physical-gltf-pbr-materials-khr_materials_">Hyper-Real Physical PBR</a></dt>
+				<dd>Refractive <code>transmission</code>, <code>ior</code>, Beer-Lambert <code>volume</code>, <code>clearcoat</code>, <code>sheen</code>, <code>iridescence</code>, and 21 surface presets (<code>glass</code>, <code>car_paint</code>, <code>velvet</code>, …).</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/mcp-tools#export_web">Web Hero Components</a></dt>
-				<dd>Export interactive Svelte 5, React (<code>.tsx</code>), or Custom Element 3D heroes with <code>cursor-follow</code>, <code>scroll-rotate</code>, and <code>exploded</code> presets.</dd>
+				<dt><a href="/docs/realism#3-clean-quad-dominant-retopology--high-to-low-poly-normal-baking">Quad Retopo &amp; Normal Bake</a></dt>
+				<dd><code>retopo_scene</code> relaxes quad-dominant edge loops (<code>exportQuadObj</code>) and bakes High-to-Low tangent-space normal, AO, and ORM maps.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/cli-and-library">SVG → 3D Extrude</a></dt>
-				<dd>Turn any 2D brand <code>&lt;svg&gt;</code> icon or logo into a beveled, rounded 3D asset with automatic interior hole carving.</dd>
+				<dt><a href="/docs/realism#4-conformal-lscm-uvs--projected-png-decals">Conformal UVs &amp; PNG Decals</a></dt>
+				<dd>Harmonic LSCM seam unwrapping (<code>uvMode: "conformal"</code>) for low-stretch curved surfaces plus bilinear RGBA <code>decals</code> projection.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/mcp-tools#bake_spritesheet">2.5D Sprite + Normal Baker</a></dt>
-				<dd>Bake 8-direction isometric or pixel-art sprite sheets, 2D lighting normal maps (<code>_n.png</code>), and Godot 4 <code>.tres</code> resources on CPU.</dd>
+				<dt><a href="/docs/realism#6-external-bvh-mocap--mixamo-glb-animation-retargeting">BVH &amp; Mixamo Retargeting</a></dt>
+				<dd>Import external <code>.bvh</code> MoCap or Mixamo/Quaternius <code>.glb</code> animations with automatic T-pose alignment and anti-foot-slide stride scaling.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/mcp-tools#fracture_scene">Voronoi Fracture &amp; Damage</a></dt>
-				<dd>Generate <code>intact</code>, <code>damaged</code>, and sealed 3D Voronoi <code>destroyed</code> debris chunks with engine convex colliders.</dd>
+				<dt><a href="/docs/realism#2-procedural-sdf-curvature-edge-wear-cavity-dirt--hard-surface-cad">Curvature Weathering &amp; CAD</a></dt>
+				<dd>Analytic SDF Laplacian curvature edge-wear, cavity dirt &amp; moss, 45° <code>chamfer</code> Booleans, <code>panel_line</code> sculpts, and per-part <code>creaseAngle</code>.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/mcp-tools#list_macros">Smart Parametric Macros</a></dt>
-				<dd><code>building</code>, <code>vehicle</code>, <code>foliage</code>, <code>weapon</code>, and <code>modular_wall</code> builders cut agent token usage by ~70%.</dd>
+				<dt><a href="/docs/realism#5-curve-arrays-repeatpath-surface-shrinkwrap-wrap-fur-cards--collision-cloth">Fur, Cloth, Splines &amp; Wrap</a></dt>
+				<dd>3D skinned hair/fur/grass cards, SDF body-collision cloth drape, 3D Catmull-Rom <code>repeat.path</code> splines, and <code>wrap</code> surface shrinkwrap.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/mcp-tools#rig_imported_mesh">Static Mesh Auto-Rig</a></dt>
-				<dd>Bind any static <code>.glb</code> or <code>.obj</code> mesh onto a humanoid, quadruped, or vehicle rig with <code>SOCKET_hand</code> and clips.</dd>
+				<dt><a href="/docs/realism#7-optional-gpu-hyper-realistic-studio-s1444clayformstudio">Optional GPU Studio Tier</a></dt>
+				<dd><code>@s1444/clayform/studio</code> upgrades Three.js / R3F / Threlte to refractive <code>MeshPhysicalMaterial</code>, 2048px soft shadows, and <code>KHR_lights_punctual</code>.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/mcp-tools#sync_engine">Live Engine Sync + GridSnap</a></dt>
-				<dd>Live-sync validated <code>.glb</code> + sidecars into Godot 4, Unity &amp; Unreal, with <code>gridSnap</code> critics for modular tilemaps.</dd>
+				<dt><a href="/docs/web">Web Heroes &amp; SVG → 3D</a></dt>
+				<dd>Export interactive Svelte 5, Threlte, React, R3F, or HTML 3D components and extrude 2D <code>&lt;svg&gt;</code> logos with automatic hole carving.</dd>
 			</div>
 			<div>
-				<dt><a href="/benchmark">Verified Benchmarks</a></dt>
-				<dd>47 templates, 28 modular parts, self-healing <code>auto_fix</code> critics, and <code>clayform init-agent</code> for Cursor &amp; Claude Code.</dd>
+				<dt><a href="/docs/godot">Playable Prefabs &amp; 2.5D Sprites</a></dt>
+				<dd>Godot 4 (<code>.tscn</code> + <code>.gd</code>) &amp; Unity (<code>Controller.cs</code>) prefabs, instanced multi-node layout GLBs, 8-dir sprite sheets, and Voronoi fracture.</dd>
 			</div>
 		</dl>
 		<p class="source">

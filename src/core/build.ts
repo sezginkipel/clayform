@@ -5,11 +5,13 @@
  */
 
 import { add, clamp, type V3 } from './math.js';
-import { bodyBase, bodyField, compile, partDist, primColor, primDist, worldAabb, type Compiled, type Prim } from './compile.js';
+import { bodyBase, bodyField, compile, evaluateWeathering, partDist, primColor, primDist, worldAabb, type Compiled, type Prim } from './compile.js';
 import { directMesh, geometricNormals } from './direct.js';
 import { surfaceNets, type Eval, type MeshField } from './mesher.js';
 import { applyStyle } from './style.js';
 import type { Scene } from './schema.js';
+import { sampleDecalsAt } from '../export/unwrap.js';
+import { buildFurMesh } from '../hair-cloth.js';
 
 export interface MeshData {
 	name: string;
@@ -188,8 +190,84 @@ export function vertexAttributes(ctx: BuildContext, positions: Float32Array, v0:
 }
 
 export function bodyMesh(ctx: BuildContext, positions: Float32Array, indices: Uint32Array, at: VertexAttrs): MeshData {
-	const m = assemble('body', positions, indices, at, -1);
+	let m = assemble('body', positions, indices, at, -1);
+	if (ctx.scene.settings?.skinning === 'smooth') m = diffuseSkinWeights(m, ctx.c, 6);
 	return ctx.sharp ? splitSharp(m, 40) : m;
+}
+
+/**
+ * Heat-diffusion multi-bone skin weight smoothing across the welded triangle graph.
+ * Blends joint weights across neighboring vertices belonging to kinematically related
+ * parts (ancestor/descendant chains) so elbows, knees, and waists deform smoothly
+ * without bleeding across separate limbs (e.g. left leg vs right leg).
+ */
+export function diffuseSkinWeights(m: MeshData, c: Compiled, iterations = 6): MeshData {
+	const nv = m.positions.length / 3;
+	if (nv === 0 || m.indices.length === 0) return m;
+	const I = m.indices;
+
+	// Build ancestor-chain lookup so left/right limbs never share diffused weights
+	const isAncestor = (anc: number, desc: number): boolean => {
+		let cur = desc;
+		for (let step = 0; step < 16 && cur >= 0; step++) {
+			if (cur === anc) return true;
+			cur = c.prims[cur]?.parent ?? -1;
+		}
+		return false;
+	};
+	const related = (a: number, b: number) => a === b || isAncestor(a, b) || isAncestor(b, a);
+
+	const adj: number[][] = Array.from({ length: nv }, () => []);
+	for (let t = 0; t < I.length; t += 3) {
+		const a = I[t], b = I[t + 1], d = I[t + 2];
+		adj[a].push(b, d);
+		adj[b].push(a, d);
+		adj[d].push(a, b);
+	}
+
+	let curJ = new Uint16Array(m.joints);
+	let curW = new Float32Array(m.weights);
+
+	for (let it = 0; it < iterations; it++) {
+		const nextJ = new Uint16Array(nv * 4);
+		const nextW = new Float32Array(nv * 4);
+		const acc = new Map<number, number>();
+
+		for (let v = 0; v < nv; v++) {
+			acc.clear();
+			const dom = m.vertPrim[v];
+			// Self weight = 2.0
+			for (let s = 0; s < 4; s++) {
+				const w = curW[v * 4 + s];
+				if (w > 1e-6) acc.set(curJ[v * 4 + s], (acc.get(curJ[v * 4 + s]) ?? 0) + w * 2.0);
+			}
+			for (const nb of adj[v]) {
+				for (let s = 0; s < 4; s++) {
+					const w = curW[nb * 4 + s];
+					const jId = curJ[nb * 4 + s];
+					if (w > 1e-6 && related(dom, jId)) {
+						acc.set(jId, (acc.get(jId) ?? 0) + w);
+					}
+				}
+			}
+			const top = [...acc.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+			let sum = 0;
+			for (const [, val] of top) sum += val;
+			if (sum <= 1e-9) {
+				nextJ[v * 4] = dom;
+				nextW[v * 4] = 1;
+			} else {
+				top.forEach(([jId, val], s) => {
+					nextJ[v * 4 + s] = jId;
+					nextW[v * 4 + s] = val / sum;
+				});
+			}
+		}
+		curJ = nextJ;
+		curW = nextW;
+	}
+
+	return { ...m, joints: curJ, weights: curW };
 }
 
 export function finishBuild(ctx: BuildContext, body: MeshData | null, samples: number, t0: number): Build {
@@ -198,6 +276,8 @@ export function finishBuild(ctx: BuildContext, body: MeshData | null, samples: n
 	/* ---------------------------------------------------- separate parts */
 	for (const pr of c.prims) {
 		if (!pr.separate || pr.hidden || pr.op !== 'add') continue;
+		const partSharp = pr.edges === 'sharp' ? true : pr.edges === 'soft' ? false : sharp;
+		const crease = pr.creaseAngle ?? 40;
 		const e = Math.max(pr.max[0] - pr.min[0], pr.max[1] - pr.min[1], pr.max[2] - pr.min[2]);
 		const sc = Math.min(cell, e / Math.max(20, res * 0.4));
 		const pad = sc * 3;
@@ -220,13 +300,20 @@ export function finishBuild(ctx: BuildContext, body: MeshData | null, samples: n
 			const at = computeAttributes(direct.positions, 0, direct.positions.length / 3, sc, c, [pr], pr.index, () => null, f, wantAo, e);
 			at.normals = geometricNormals(direct.positions, direct.indices);
 			const m = assemble(pr.id, direct.positions, direct.indices, at, pr.index);
-			meshes.push(direct.sharp ? splitSharp(m, 40) : m);
+			meshes.push(direct.sharp || pr.edges === 'sharp' ? splitSharp(m, crease) : m);
 			continue;
 		}
-		const raw = surfaceNets(field, sc, sharp ? { normal: gradSep } : {});
+		const raw = surfaceNets(field, sc, partSharp ? { normal: gradSep } : {});
 		samples += raw.samples;
 		const m = assemble(pr.id, raw.positions, raw.indices, computeAttributes(raw.positions, 0, raw.positions.length / 3, sc, c, [pr], pr.index, () => null, f, wantAo, e), pr.index);
-		meshes.push(sharp ? splitSharp(m, 40) : m);
+		meshes.push(partSharp ? splitSharp(m, crease) : m);
+	}
+
+	/* ----------------------------------------------- hair / fur / grass */
+	for (const pr of c.prims) {
+		if (!pr.fur || pr.hidden || pr.op !== 'add') continue;
+		const furMesh = buildFurMesh(pr, c);
+		if (furMesh) meshes.push(furMesh);
 	}
 
 	/* ------------------------------------------------------------ ground */
@@ -279,13 +366,28 @@ export interface VertexAttrs {
  * keeps a crisp line, so paint does not bleed from a door onto the wall and
  * parts need not be separate just to keep their colors apart.
  */
-export function mixColors(prims: Prim[], ids: ArrayLike<number>, w: ArrayLike<number>, dominant: number, p: V3, n?: V3): [number, number, number] {
+export function mixColors(
+	prims: Prim[],
+	ids: ArrayLike<number>,
+	w: ArrayLike<number>,
+	dominant: number,
+	p: V3,
+	n?: V3,
+	curvature = 0,
+	ao = 1
+): [number, number, number] {
 	const dom = prims[ids[dominant]];
 	let tw = 0, r = 0, g = 0, b = 0;
 	for (let j = 0; j < ids.length; j++) {
 		const pr = prims[ids[j]];
 		if (j !== dominant && Math.max(pr.k, dom.k) <= 0) continue;
-		const col = primColor(pr, p, n);
+		let col = primColor(pr, p, n);
+		if (pr.weathering) {
+			col = evaluateWeathering(pr, col, pr.roughness, pr.metalness, p, n ?? [0, 1, 0], curvature, ao).color;
+		}
+		if (pr.decals.length) {
+			col = sampleDecalsAt(pr, col, p, n);
+		}
 		r += col[0] * w[j]; g += col[1] * w[j]; b += col[2] * w[j];
 		tw += w[j];
 	}
@@ -325,6 +427,7 @@ function computeAttributes(
 	const weights = new Float32Array(n * 4);
 	const h = cell * 0.5;
 	const aoSteps = [0.02, 0.05, 0.1, 0.18].map((f) => Math.max(cell * 1.5, size * f));
+	const anyWeathering = cands.some((pr) => pr.weathering !== null);
 	const w: number[] = [];
 	const ids: number[] = [];
 
@@ -333,12 +436,23 @@ function computeAttributes(
 		const x = positions[src * 3], y = positions[src * 3 + 1], z = positions[src * 3 + 2];
 		const l = rigid < 0 ? near(x, y, z, cell * 3) : null;
 		const nf: Eval = l ? (px, py, pz) => bodyField(c, px, py, pz, l.prims, l.sculpts) : field;
-		let nx = nf(x + h, y, z) - nf(x - h, y, z);
-		let ny = nf(x, y + h, z) - nf(x, y - h, z);
-		let nz = nf(x, y, z + h) - nf(x, y, z - h);
+		const fxP = nf(x + h, y, z), fxM = nf(x - h, y, z);
+		const fyP = nf(x, y + h, z), fyM = nf(x, y - h, z);
+		const fzP = nf(x, y, z + h), fzM = nf(x, y, z - h);
+		let nx = fxP - fxM;
+		let ny = fyP - fyM;
+		let nz = fzP - fzM;
 		const nl = Math.hypot(nx, ny, nz) || 1;
 		nx /= nl; ny /= nl; nz /= nl;
 		normals[v * 3] = nx; normals[v * 3 + 1] = ny; normals[v * 3 + 2] = nz;
+
+		// Normalized SDF Laplacian mean curvature (only pays 1 extra nf(x,y,z) sample when weathering is active!)
+		let curvature = 0;
+		if (anyWeathering) {
+			const f0 = nf(x, y, z);
+			const lap = (fxP + fxM + fyP + fyM + fzP + fzM - 6 * f0) / Math.max(h, 1e-5);
+			curvature = clamp(lap * 2.2, -1.5, 1.5);
+		}
 
 		if (wantAo) {
 			let occ = 0, sca = 1;
@@ -365,7 +479,6 @@ function computeAttributes(
 			ids.push(pr.index);
 		}
 		if (!ids.length) {
-			// e.g. a vertex made by a sculpt far from parts: nearest add prim
 			let best = -1, bd = Infinity;
 			for (const pr of cands) {
 				if (pr.op !== 'add') continue;
@@ -376,15 +489,12 @@ function computeAttributes(
 			w.push(1);
 			ids.push(best);
 		}
-		// color: the dominant part's, mixed only with parts it blends with; dominant prim: max weight
 		let bi = 0;
 		for (let j = 0; j < ids.length; j++) if (w[j] > w[bi]) bi = j;
-		const col = mixColors(c.prims, ids, w, bi, [x, y, z], [nx, ny, nz]);
+		const col = mixColors(c.prims, ids, w, bi, [x, y, z], [nx, ny, nz], curvature, ao[v]);
 		colors[v * 3] = col[0]; colors[v * 3 + 1] = col[1]; colors[v * 3 + 2] = col[2];
 		vertPrim[v] = ids[bi];
 
-		// skin: top 4 among parts whose surface is really here — within their blend
-		// radius (+1.5 cells) of the nearest one — so neighbouring legs do not share vertices
 		let dmin = Infinity;
 		const dist: number[] = ids.map((id) => {
 			const pr = c.prims[id];
@@ -392,13 +502,12 @@ function computeAttributes(
 			if (d < dmin) dmin = d;
 			return d;
 		});
-		// ...and only parts related to the dominant one in the attach hierarchy (a hand
-		// resting near the hip must not follow the leg)
 		const dom = ids[bi];
 		const related = (p: number) => p === dom || c.prims[dom].parent === p || c.prims[p].parent === dom;
+		const skinReach = c.scene.settings?.skinning === 'smooth' ? Math.max(c.prims[dom].k, cell * 4.5) : Math.max(c.prims[dom].k, cell * 1.5);
 		const order = ids
 			.map((_, j) => j)
-			.filter((j) => c.prims[ids[j]].op === 'add' && related(ids[j]) && dist[j] <= dmin + Math.max(c.prims[ids[j]].k, cell * 1.5))
+			.filter((j) => c.prims[ids[j]].op === 'add' && related(ids[j]) && dist[j] <= dmin + Math.max(c.prims[ids[j]].k, skinReach))
 			.sort((a, b2) => w[b2] - w[a])
 			.slice(0, 4);
 		if (!order.length) order.push(bi);

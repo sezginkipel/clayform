@@ -208,6 +208,22 @@
             "sharp"
           ]
         },
+        "skinning": {
+          "description": "blend (default): weights within seam blend radius; smooth: heat-diffusion multi-bone skinning across connected limb/spine joints",
+          "type": "string",
+          "enum": [
+            "blend",
+            "smooth"
+          ]
+        },
+        "uvMode": {
+          "description": "charts (default): fast 6-axis planar projection; conformal: harmonic LSCM seam unwrapping for low-distortion curved textures",
+          "type": "string",
+          "enum": [
+            "charts",
+            "conformal"
+          ]
+        },
         "rig": {
           "description": "auto: skeleton from parts when clips exist",
           "type": "string",
@@ -1017,8 +1033,29 @@
             "minimum": 0,
             "maximum": 1
           },
+          "chamfer": {
+            "description": "hard-surface 45° bevel width in meters along Boolean add/carve/intersect seams",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 0.5
+          },
+          "edges": {
+            "description": "per-part hard-surface override: sharp keeps crisp CAD corners on this part even when the rest of the character is soft",
+            "type": "string",
+            "enum": [
+              "auto",
+              "soft",
+              "sharp"
+            ]
+          },
+          "creaseAngle": {
+            "description": "dihedral angle threshold in degrees for splitting sharp normals on this part (default 40)",
+            "type": "number",
+            "minimum": 5,
+            "maximum": 120
+          },
           "cloth": {
-            "description": "flutter: a separate part (a sheet: flag, cape, sail, banner) ripples in every clip, baked as four morph targets",
+            "description": "flutter & collision drape: a separate part (a sheet: flag, cape, sail, banner) ripples in every clip, baked as morph targets",
             "type": "object",
             "properties": {
               "pin": {
@@ -1047,6 +1084,16 @@
                 "description": "meters from one crest to the next (default seven tenths of its length)",
                 "type": "number",
                 "exclusiveMinimum": 0
+              },
+              "collide": {
+                "description": "repel cloth vertices out of the body SDF so capes and skirts drape without clipping (default true)",
+                "type": "boolean"
+              },
+              "gravity": {
+                "description": "natural drape sag in meters toward -Y (default 0.04)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 5
               }
             },
             "additionalProperties": false
@@ -1056,6 +1103,222 @@
             "type": "number",
             "minimum": -2,
             "maximum": 2
+          },
+          "wrap": {
+            "description": "shrinkwrap this part (or curve array) onto another part's SDF surface",
+            "type": "object",
+            "properties": {
+              "onto": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,47}$",
+                "description": "target part id whose SDF surface this part (or curve array) shrinkwraps onto"
+              },
+              "offset": {
+                "description": "clearance above the target surface in meters (default 0 = flush)",
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
+              },
+              "align": {
+                "description": "rotate the part so its local +Y follows the target surface normal (default true)",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "onto"
+            ],
+            "additionalProperties": false
+          },
+          "fur": {
+            "description": "sprout procedural hair, fur, or grass cards/strands across this part's surface",
+            "type": "object",
+            "properties": {
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4000,
+                "description": "number of hair/fur/grass cards or strands sprouted across this part"
+              },
+              "length": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 4,
+                "description": "strand length in meters"
+              },
+              "width": {
+                "description": "base ribbon/card width in meters (default 0.18 × length)",
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 1
+              },
+              "taper": {
+                "description": "tip narrowing 0..1 (1 = pointed tip, default 0.85)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "curl": {
+                "description": "helical wave/curl amount along each strand (default 0.2)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 3
+              },
+              "gravity": {
+                "description": "downward droop factor (default 0.35; negative bends upward like flames/crests)",
+                "type": "number",
+                "minimum": -2,
+                "maximum": 2
+              },
+              "color": {
+                "description": "root color (default inherits part material color)",
+                "type": "string",
+                "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-z][a-z0-9_]{0,31})$"
+              },
+              "tipColor": {
+                "description": "tip gradient color (default slightly lighter than root)",
+                "type": "string",
+                "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-z][a-z0-9_]{0,31})$"
+              },
+              "where": {
+                "description": "up: top/mane surfaces; all (default): entire part surface",
+                "type": "string",
+                "enum": [
+                  "up",
+                  "all"
+                ]
+              },
+              "seed": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "count",
+              "length"
+            ],
+            "additionalProperties": false
+          },
+          "decals": {
+            "description": "projected PNG image decals / logos stamped onto this part",
+            "maxItems": 16,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "src": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 150000,
+                  "description": "PNG path, memory asset name, or data:image/png;base64,... projected onto this part"
+                },
+                "side": {
+                  "type": "string",
+                  "enum": [
+                    "top",
+                    "bottom",
+                    "front",
+                    "back",
+                    "left",
+                    "right",
+                    "center"
+                  ],
+                  "description": "which face of the part to project the image onto (front, top, left, right, back, bottom)"
+                },
+                "offset": {
+                  "description": "slide across the face in -1..1",
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    },
+                    {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 2,
+                  "maxItems": 2
+                },
+                "size": {
+                  "description": "width (or [width, height]) in meters on the surface",
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        },
+                        {
+                          "type": "number",
+                          "exclusiveMinimum": 0
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  ]
+                },
+                "rotation": {
+                  "description": "in-plane rotation in degrees",
+                  "type": "number",
+                  "minimum": -360,
+                  "maximum": 360
+                },
+                "opacity": {
+                  "description": "decal opacity 0..1 (default 1)",
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "src",
+                "side"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "ik": {
+            "description": "inverse-kinematics pole vector and axial twist settings for limb chains",
+            "type": "object",
+            "properties": {
+              "pole": {
+                "description": "world-space IK pole target vector steering knee/elbow bend direction (e.g. [0, 0.5, 1] for knees forward)",
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "items": false,
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "twist": {
+                "description": "forearm/thigh axial twist distribution 0..1 (default 0.5)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "additionalProperties": false
           },
           "material": {
             "description": "see Material",
@@ -1089,6 +1352,122 @@
                 "minimum": 0,
                 "maximum": 20
               },
+              "opacity": {
+                "description": "alpha opacity 0..1 (default 1; <1 exports glTF alphaMode BLEND)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "transmission": {
+                "description": "physical refractive glass/water transmission 0..1 (exports KHR_materials_transmission)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "ior": {
+                "description": "index of refraction (water 1.333, glass 1.52, crystal 2.15; exports KHR_materials_ior)",
+                "type": "number",
+                "minimum": 1,
+                "maximum": 2.6
+              },
+              "thickness": {
+                "description": "volumetric glass/liquid thickness in meters (exports KHR_materials_volume)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 5
+              },
+              "attenuationColor": {
+                "description": "absorption tint inside volumetric glass/liquid",
+                "type": "string",
+                "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-z][a-z0-9_]{0,31})$"
+              },
+              "clearcoat": {
+                "description": "lacquer / car-paint / wet clearcoat layer 0..1 (exports KHR_materials_clearcoat)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "clearcoatRoughness": {
+                "description": "roughness of the clearcoat layer 0..1 (default 0.04)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "sheen": {
+                "description": "velvet / microfiber grazing sheen 0..1 (exports KHR_materials_sheen)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "sheenColor": {
+                "description": "sheen tint color",
+                "type": "string",
+                "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-z][a-z0-9_]{0,31})$"
+              },
+              "iridescence": {
+                "description": "thin-film soap/visor/crystal iridescence 0..1 (exports KHR_materials_iridescence)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "weathering": {
+                "description": "procedural SDF curvature edge-wear, cavity dirt, and top-down moss/dust",
+                "type": "object",
+                "properties": {
+                  "edgeWear": {
+                    "description": "0..1 convex curvature wear exposing bright/scuffed edges",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "wearColor": {
+                    "description": "edge wear color (default brighter/metallic base)",
+                    "type": "string",
+                    "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-z][a-z0-9_]{0,31})$"
+                  },
+                  "wearRoughness": {
+                    "description": "roughness on worn edges",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "wearMetalness": {
+                    "description": "metalness on worn edges",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "cavityDirt": {
+                    "description": "0..1 dirt/grime accumulated in concave crevices and occluded cavities",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "dirtColor": {
+                    "description": "crevice dirt color (default dark earth #2b241e)",
+                    "type": "string",
+                    "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-z][a-z0-9_]{0,31})$"
+                  },
+                  "dirtRoughness": {
+                    "description": "roughness inside dirty crevices (default 0.94)",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "moss": {
+                    "description": "0..1 top-down moss/dust/snow layer on upward-facing normals",
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "mossColor": {
+                    "description": "top-down layer color (default moss #4a6b34)",
+                    "type": "string",
+                    "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-z][a-z0-9_]{0,31})$"
+                  }
+                },
+                "additionalProperties": false
+              },
               "preset": {
                 "description": "a named surface: the colour becomes that material, with its grooves and, in textured exports, its relief and shine",
                 "type": "object",
@@ -1109,9 +1488,16 @@
                       "grass",
                       "bark",
                       "marble",
-                      "sand"
+                      "sand",
+                      "glass",
+                      "water",
+                      "chrome",
+                      "car_paint",
+                      "velvet",
+                      "crystal_gem",
+                      "ceramic"
                     ],
-                    "description": "wood, planks, brick, stone, cobbles, tiles, metal, rust, fabric, leather, grass, bark, marble, sand"
+                    "description": "wood, planks, brick, stone, cobbles, tiles, metal, rust, fabric, leather, grass, bark, marble, sand, glass, water, chrome, car_paint, velvet, crystal_gem, ceramic"
                   },
                   "scale": {
                     "description": "feature size in meters (a brick, a board, a stone); each kind has a sensible default",
@@ -1212,7 +1598,7 @@
             "type": "boolean"
           },
           "repeat": {
-            "description": "copies of this part and everything on it: window grids, fence posts, stairs, spokes, columns around a tower (ids id.2, id.3 …)",
+            "description": "copies of this part and everything on it: window grids, fence posts, stairs, spokes, columns, or curve arrays along a 3D path (ids id.2, id.3 …)",
             "type": "object",
             "properties": {
               "count": {
@@ -1291,6 +1677,37 @@
                   "step"
                 ],
                 "additionalProperties": false
+              },
+              "path": {
+                "description": "3D spline control points [x, y, z] — arrays copies evenly by arc-length along a smooth Catmull-Rom curve (chains, cables, tracks, vines, trim)",
+                "minItems": 2,
+                "maxItems": 128,
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
+              },
+              "alignPath": {
+                "description": "orient each copy along the curve's parallel-transport tangent frame (default true when path is set)",
+                "type": "boolean"
+              },
+              "closed": {
+                "description": "close the 3D path into a continuous loop (belts, necklaces, tank treads)",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1444,9 +1861,11 @@
               "dent",
               "flatten",
               "crease",
-              "noise"
+              "noise",
+              "chamfer",
+              "panel_line"
             ],
-            "description": "inflate/dent push out/in, flatten cuts a plane, crease cuts a groove from at to to, noise roughens"
+            "description": "inflate/dent push out/in, flatten cuts a plane, crease cuts a soft groove, panel_line cuts a crisp hard-surface CAD seam from at to to, chamfer bevels an edge from at to to, noise roughens"
           },
           "at": {
             "description": "where; required except for a global noise",
@@ -1538,7 +1957,7 @@
             ]
           },
           "to": {
-            "description": "crease end point",
+            "description": "crease / panel_line / chamfer end point",
             "anyOf": [
               {
                 "type": "object",
@@ -1635,7 +2054,7 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1,
-            "description": "meters: push for inflate/dent/noise, groove depth for crease, how deep flatten cuts"
+            "description": "meters: push for inflate/dent/noise, groove depth for crease/panel_line, how deep flatten/chamfer cuts"
           },
           "normal": {
             "description": "flatten plane normal; default: the surface normal at `at`",
@@ -2475,9 +2894,11 @@
                     "dent",
                     "flatten",
                     "crease",
-                    "noise"
+                    "noise",
+                    "chamfer",
+                    "panel_line"
                   ],
-                  "description": "inflate/dent push out/in, flatten cuts a plane, crease cuts a groove from at to to, noise roughens"
+                  "description": "inflate/dent push out/in, flatten cuts a plane, crease cuts a soft groove, panel_line cuts a crisp hard-surface CAD seam from at to to, chamfer bevels an edge from at to to, noise roughens"
                 },
                 "at": {
                   "description": "where; required except for a global noise",
@@ -2569,7 +2990,7 @@
                   ]
                 },
                 "to": {
-                  "description": "crease end point",
+                  "description": "crease / panel_line / chamfer end point",
                   "anyOf": [
                     {
                       "type": "object",
@@ -2666,7 +3087,7 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 1,
-                  "description": "meters: push for inflate/dent/noise, groove depth for crease, how deep flatten cuts"
+                  "description": "meters: push for inflate/dent/noise, groove depth for crease/panel_line, how deep flatten/chamfer cuts"
                 },
                 "normal": {
                   "description": "flatten plane normal; default: the surface normal at `at`",
@@ -3242,6 +3663,184 @@
         },
         "required": [
           "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "lights": {
+      "description": "punctual lights exported into glTF via KHR_lights_punctual and rendered in beauty / studio views",
+      "maxItems": 16,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$",
+            "description": "light id, exported via KHR_lights_punctual"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "directional",
+              "point",
+              "spot"
+            ],
+            "description": "punctual light kind"
+          },
+          "color": {
+            "description": "light color (default #ffffff)",
+            "type": "string",
+            "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-z][a-z0-9_]{0,31})$"
+          },
+          "intensity": {
+            "description": "luminous intensity (candela for point/spot, lux for directional; default 2.5)",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "position": {
+            "description": "world position in meters (default [2, 3, 2])",
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "target": {
+            "description": "world point directional/spot lights aim toward (default [0, 0.5, 0])",
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "range": {
+            "description": "cutoff distance in meters for point/spot lights",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "innerConeAngle": {
+            "description": "spot inner cone half-angle in degrees (default 20)",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 89
+          },
+          "outerConeAngle": {
+            "description": "spot outer cone half-angle in degrees (default 38)",
+            "type": "number",
+            "minimum": 1,
+            "maximum": 90
+          }
+        },
+        "required": [
+          "id",
+          "type"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "cameras": {
+      "description": "framed glTF cameras exported into the scene graph",
+      "maxItems": 16,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,47}$",
+            "description": "camera id, exported as a glTF camera node"
+          },
+          "type": {
+            "description": "projection mode (default perspective)",
+            "type": "string",
+            "enum": [
+              "perspective",
+              "orthographic"
+            ]
+          },
+          "position": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "camera eye position in meters"
+          },
+          "target": {
+            "description": "look-at target in meters (default [0, 0.5, 0])",
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "items": false,
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "fov": {
+            "description": "vertical field of view in degrees for perspective cameras (default 38)",
+            "type": "number",
+            "minimum": 5,
+            "maximum": 150
+          },
+          "zoom": {
+            "description": "half-height magnification in meters for orthographic cameras (default 1.0)",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "near": {
+            "description": "near clip plane in meters (default 0.01)",
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "far": {
+            "description": "far clip plane in meters (default 100)",
+            "type": "number",
+            "exclusiveMinimum": 0
+          }
+        },
+        "required": [
+          "id",
+          "position"
         ],
         "additionalProperties": false
       }

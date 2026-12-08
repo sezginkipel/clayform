@@ -9,14 +9,26 @@
  * 3. Sculpts are resolved to world-space field modifiers.
  */
 
-import { defaultAccent, PRESET_SCALE, samplePreset, type PresetKind, type PresetSample } from './materials.js';
+import { defaultAccent, PRESET_SCALE, presetPhysicalDefaults, samplePreset, type PresetKind, type PresetSample } from './materials.js';
 import {
 	add, clamp, dot, hexToRgb, len, norm, qAxisAngle, qConj, qEuler, qFromTo, qMul, qRotate, scale, sub,
 	type Quat, type RGB, type V3
 } from './math.js';
-import type { Anchor, Part, Scene, Sculpt, Side, Target } from './schema.js';
+import type { Anchor, Decal, Fur, IkConfig, Part, Scene, Sculpt, Side, Target } from './schema.js';
 import { cells3, fbm3, shapeBounds, shapeSdf, smax, smin, ssub, type LocalSdf } from './sdf.js';
 import { meshField } from './meshload.js';
+
+export interface CompiledWeathering {
+	edgeWear: number;
+	wearColor: RGB;
+	wearRoughness: number;
+	wearMetalness: number;
+	cavityDirt: number;
+	dirtColor: RGB;
+	dirtRoughness: number;
+	moss: number;
+	mossColor: RGB;
+}
 
 export interface Prim {
 	/** Order in `prims` (and joint index). */
@@ -29,6 +41,9 @@ export interface Prim {
 	role: string;
 	op: 'add' | 'carve' | 'intersect';
 	k: number;
+	chamfer: number;
+	edges: 'auto' | 'soft' | 'sharp';
+	creaseAngle: number;
 	pos: V3;
 	rot: Quat;
 	invRot: Quat;
@@ -50,6 +65,20 @@ export interface Prim {
 	metalness: number;
 	emissive: RGB | null;
 	emissiveStrength: number;
+	opacity: number;
+	transmission: number;
+	ior: number;
+	thickness: number;
+	attenuationColor: RGB | null;
+	clearcoat: number;
+	clearcoatRoughness: number;
+	sheen: number;
+	sheenColor: RGB | null;
+	iridescence: number;
+	weathering: CompiledWeathering | null;
+	decals: Decal[];
+	fur: (Omit<Fur, 'color' | 'tipColor'> & { rootColor: RGB; tipColor: RGB }) | null;
+	ik: IkConfig | null;
 	pattern: { kind: string; color: RGB; scale: number; amount: number; axis?: string } | null;
 	detail: { amount: number; scale: number } | null;
 	preset: { kind: PresetKind; scale: number; accent: RGB; relief: number } | null;
@@ -268,6 +297,18 @@ export function compile(scene: Scene): Compiled {
 		const scl = scaleOf(p);
 		const direct = p.shape.type === 'sheet' || (p.shape.type === 'mesh' && !!p.shape.keep);
 		const m = p.material ?? {};
+		const phys = presetPhysicalDefaults(m.preset?.kind);
+		const baseColor = resolveColor(scene, m.color);
+		const liftRgb = (c: RGB, f: number): RGB => [clamp(c[0] + (1 - c[0]) * f, 0, 1), clamp(c[1] + (1 - c[1]) * f, 0, 1), clamp(c[2] + (1 - c[2]) * f, 0, 1)];
+		const transmission = m.transmission ?? phys.transmission ?? 0;
+		const opacity = m.opacity ?? 1;
+		const edgesMode = p.edges ?? 'auto';
+		// Per-part sharp hard-surface override or transparent/refractive glass meshes separately unless explicitly blended
+		const autoSeparate =
+			(transmission > 0 && (p.blend ?? 0) === 0 && (p.op ?? 'add') === 'add') ||
+			(opacity < 1 && (p.blend ?? 0) === 0 && (p.op ?? 'add') === 'add') ||
+			(edgesMode !== 'auto' && edgesMode !== (scene.settings?.edges ?? 'soft') && (p.blend ?? 0) === 0 && (p.op ?? 'add') === 'add');
+		const isSep = !!p.separate || direct || autoSeparate;
 		return {
 			index: -1,
 			id: p.id,
@@ -277,6 +318,9 @@ export function compile(scene: Scene): Compiled {
 			role: p.role ?? '',
 			op: p.op ?? 'add',
 			k: p.blend ?? 0,
+			chamfer: p.chamfer ?? 0,
+			edges: edgesMode,
+			creaseAngle: p.creaseAngle ?? 40,
 			pos: [0, 0, 0],
 			rot: [0, 0, 0, 1],
 			invRot: [0, 0, 0, 1],
@@ -288,11 +332,43 @@ export function compile(scene: Scene): Compiled {
 			lmax: b.max,
 			min: [0, 0, 0],
 			max: [0, 0, 0],
-			color: resolveColor(scene, m.color),
-			roughness: m.roughness ?? 0.75,
-			metalness: m.metalness ?? 0,
+			color: baseColor,
+			roughness: m.roughness ?? phys.roughness ?? 0.75,
+			metalness: m.metalness ?? phys.metalness ?? 0,
 			emissive: m.emissive ? resolveColor(scene, m.emissive) : null,
 			emissiveStrength: m.emissiveStrength ?? 1,
+			opacity,
+			transmission,
+			ior: m.ior ?? phys.ior ?? 1.5,
+			thickness: m.thickness ?? phys.thickness ?? 0,
+			attenuationColor: m.attenuationColor ? resolveColor(scene, m.attenuationColor) : transmission > 0 ? baseColor : null,
+			clearcoat: m.clearcoat ?? phys.clearcoat ?? 0,
+			clearcoatRoughness: m.clearcoatRoughness ?? phys.clearcoatRoughness ?? 0.04,
+			sheen: m.sheen ?? phys.sheen ?? 0,
+			sheenColor: m.sheenColor ? resolveColor(scene, m.sheenColor) : (m.sheen ?? phys.sheen ?? 0) > 0 ? liftRgb(baseColor, 0.35) : null,
+			iridescence: m.iridescence ?? phys.iridescence ?? 0,
+			weathering: m.weathering
+				? {
+						edgeWear: m.weathering.edgeWear ?? 0,
+						wearColor: m.weathering.wearColor ? resolveColor(scene, m.weathering.wearColor) : liftRgb(baseColor, 0.48),
+						wearRoughness: m.weathering.wearRoughness ?? 0.32,
+						wearMetalness: m.weathering.wearMetalness ?? Math.max(m.metalness ?? phys.metalness ?? 0, 0.75),
+						cavityDirt: m.weathering.cavityDirt ?? 0,
+						dirtColor: m.weathering.dirtColor ? resolveColor(scene, m.weathering.dirtColor) : hexToRgb('#2b241e'),
+						dirtRoughness: m.weathering.dirtRoughness ?? 0.94,
+						moss: m.weathering.moss ?? 0,
+						mossColor: m.weathering.mossColor ? resolveColor(scene, m.weathering.mossColor) : hexToRgb('#4a6b34')
+					}
+				: null,
+			decals: p.decals ?? [],
+			fur: p.fur
+				? {
+						...p.fur,
+						rootColor: p.fur.color ? resolveColor(scene, p.fur.color) : baseColor,
+						tipColor: p.fur.tipColor ? resolveColor(scene, p.fur.tipColor) : liftRgb(p.fur.color ? resolveColor(scene, p.fur.color) : baseColor, 0.26)
+					}
+				: null,
+			ik: p.ik ?? null,
 			pattern: p.pattern
 				? { kind: p.pattern.kind, color: resolveColor(scene, p.pattern.color), scale: p.pattern.scale ?? 0.08, amount: p.pattern.amount ?? 1, axis: p.pattern.axis }
 				: null,
@@ -311,9 +387,9 @@ export function compile(scene: Scene): Compiled {
 					})()
 				: null,
 			// sheets and kept meshes are meshed directly, never through the body's grid
-			separate: !!p.separate || direct,
+			separate: isSep,
 			hidden: !!p.hidden,
-			inBody: !p.separate && !direct && !p.hidden,
+			inBody: !isSep && !p.hidden,
 			pivot: [0, 0, 0],
 			parent: -1,
 			attachPoint: null,
@@ -347,6 +423,10 @@ export function compile(scene: Scene): Compiled {
 		const dep = p.attach?.to ?? p.parent;
 		const dp = dep ? partById.get(dep) : undefined;
 		if (dp) visit(dp);
+		if (p.wrap?.onto) {
+			const wp = partById.get(p.wrap.onto);
+			if (wp) visit(wp);
+		}
 		state.set(p.id, 2);
 		order.push(p);
 	};
@@ -437,6 +517,7 @@ export function compile(scene: Scene): Compiled {
 	}
 
 	expandCopies(parts, prims, byId, warnings, computeAabb);
+	applyShrinkwraps(prims, byId, computeAabb);
 
 	// Body order follows the document order (blend semantics), twins right after originals.
 	const docIndex = new Map(parts.map((p, i) => [p.id, i]));
@@ -485,6 +566,117 @@ function seeded(seed: number): () => number {
 }
 
 /**
+ * Sample `count` arc-length-parameterized frames along a 3D Catmull-Rom spline
+ * with Parallel-Transport (Bishop) rotation-minimizing orientations.
+ */
+export function sampleCurveFrames(pts: V3[], count: number, closed: boolean): { p: V3; q: Quat; tangent: V3 }[] {
+	const n = pts.length;
+	const getPt = (idx: number): V3 => {
+		if (closed) return pts[((idx % n) + n) % n];
+		if (idx < 0) return sub(scale(pts[0], 2), pts[Math.min(1, n - 1)]);
+		if (idx >= n) return sub(scale(pts[n - 1], 2), pts[Math.max(0, n - 2)]);
+		return pts[idx];
+	};
+	const segs = closed ? n : Math.max(1, n - 1);
+	const catmull = (seg: number, u: number): V3 => {
+		const p0 = getPt(seg - 1), p1 = getPt(seg), p2 = getPt(seg + 1), p3 = getPt(seg + 2);
+		const u2 = u * u, u3 = u2 * u;
+		const out: V3 = [0, 0, 0];
+		for (let a = 0; a < 3; a++) {
+			out[a] =
+				0.5 *
+				(2 * p1[a] +
+					(-p0[a] + p2[a]) * u +
+					(2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * u2 +
+					(-p0[a] + 3 * p1[a] - 3 * p2[a] + p3[a]) * u3);
+		}
+		return out;
+	};
+
+	const S = Math.max(64, segs * 32);
+	const tableP: V3[] = [];
+	const cumLen: number[] = [0];
+	for (let i = 0; i <= S; i++) {
+		const f = (i / S) * segs;
+		const seg = Math.min(segs - 1, Math.floor(f));
+		const u = f - seg;
+		const p = catmull(seg, u);
+		tableP.push(p);
+		if (i > 0) cumLen.push(cumLen[i - 1] + len(sub(p, tableP[i - 1])));
+	}
+	const totalLen = Math.max(1e-8, cumLen[S]);
+
+	const out: { p: V3; q: Quat; tangent: V3 }[] = [];
+	let curQ: Quat = [0, 0, 0, 1];
+	let prevTan: V3 = [0, 1, 0];
+
+	for (let k = 0; k < count; k++) {
+		const frac = closed ? k / count : count <= 1 ? 0 : k / (count - 1);
+		const targetS = frac * totalLen;
+		let lo = 0, hi = S;
+		while (lo + 1 < hi) {
+			const mid = (lo + hi) >> 1;
+			if (cumLen[mid] <= targetS) lo = mid;
+			else hi = mid;
+		}
+		const segLen = Math.max(1e-9, cumLen[hi] - cumLen[lo]);
+		const alpha = clamp((targetS - cumLen[lo]) / segLen, 0, 1);
+		const p: V3 = [
+			tableP[lo][0] + (tableP[hi][0] - tableP[lo][0]) * alpha,
+			tableP[lo][1] + (tableP[hi][1] - tableP[lo][1]) * alpha,
+			tableP[lo][2] + (tableP[hi][2] - tableP[lo][2]) * alpha
+		];
+		const tRaw = sub(tableP[Math.min(S, lo + 1)], tableP[Math.max(0, lo)]);
+		const tangent = len(tRaw) > 1e-8 ? norm(tRaw) : prevTan;
+		if (k === 0) {
+			curQ = qFromTo([0, 1, 0], tangent);
+		} else {
+			curQ = qMul(qFromTo(prevTan, tangent), curQ);
+		}
+		prevTan = tangent;
+		out.push({ p, q: curQ, tangent });
+	}
+	return out;
+}
+
+/**
+ * Project parts with `part.wrap: { onto }` (including curve-arrayed copies)
+ * onto the target Prim's SDF surface and optionally align their +Y normal.
+ */
+function applyShrinkwraps(prims: Prim[], byId: Map<string, Prim>, aabb: (pr: Prim) => void) {
+	for (const pr of prims) {
+		const wrap = pr.part.wrap;
+		if (!wrap) continue;
+		const onto = pr.twin ? byId.get(`${wrap.onto}.m`) ?? byId.get(wrap.onto) : byId.get(wrap.onto);
+		if (!onto || onto === pr) continue;
+
+		let q: V3 = [...pr.pos];
+		const eps = 1e-3;
+		for (let it = 0; it < 18; it++) {
+			const d = primDist(onto, q[0], q[1], q[2]);
+			if (Math.abs(d) < 1e-4) break;
+			const g = primGrad(onto, q, eps);
+			q = sub(q, scale(g, d));
+		}
+		const n = primGrad(onto, q, eps);
+		const clearance = wrap.offset ?? 0;
+		const newPos = add(q, scale(n, clearance));
+		const delta = sub(newPos, pr.pos);
+		pr.pos = newPos;
+		pr.pivot = add(pr.pivot, delta);
+		pr.attachPoint = q;
+		pr.attachNormal = n;
+		if (wrap.align !== false) {
+			const curUp = qRotate(pr.rot, [0, 1, 0]);
+			pr.rot = qMul(qFromTo(curUp, n), pr.rot);
+			pr.invRot = qConj(pr.rot);
+		}
+		if (pr.parent < 0) pr.parent = onto.index;
+		aabb(pr);
+	}
+}
+
+/**
  * repeat and scatter: every copy is a rigid move of the part and of
  * everything attached to it (and of their mirror twins, mirrored). Parts
  * deepest in the attach tree go first, so a repeated window on a repeated
@@ -507,7 +699,16 @@ function expandCopies(parts: Part[], prims: Prim[], byId: Map<string, Prim>, war
 		}
 		const sub = prims.filter((p) => inSub.has(p.index));
 		const moves: { g: Rigid; scale: number; label: number }[] = [];
-		if (part.repeat) {
+		if (part.repeat?.path && part.repeat.path.length >= 2) {
+			const r = part.repeat;
+			const frames = sampleCurveFrames(r.path as V3[], r.count, !!r.closed);
+			const local = qEuler((part.rotation ?? [0, 0, 0]) as V3);
+			frames.forEach((fr, idx) => {
+				const rot = r.alignPath === false ? local : qMul(fr.q, local);
+				const q = qMul(rot, root.invRot);
+				moves.push({ g: { q, t: sub3(fr.p, qRotate(q, root.pos)) }, scale: 1, label: idx + 1 });
+			});
+		} else if (part.repeat) {
 			const r = part.repeat;
 			const around = r.around ? byId.get(r.around) : root.parent >= 0 ? prims[root.parent] : undefined;
 			const centre: V3 = around ? [(around.min[0] + around.max[0]) / 2, (around.min[1] + around.max[1]) / 2, (around.min[2] + around.max[2]) / 2] : [0, 0, 0];
@@ -568,11 +769,10 @@ function expandCopies(parts: Part[], prims: Prim[], byId: Map<string, Prim>, war
 			});
 		}
 		if (!moves.length) continue;
-		// every move starts from where the parts stood before any of them (the first scatter spot moves the originals)
+		// every move starts from where the parts stood before any of them (the first scatter/path spot moves the originals)
 		const home = new Map(sub.map((p) => [p.index, { pos: p.pos, rot: p.rot, pivot: p.pivot, attachPoint: p.attachPoint, attachNormal: p.attachNormal, scl: p.scl }]));
 		for (const mv of moves) {
-			// the first scatter spot moves the part itself; every other move makes a copy
-			const inPlace = !!part.scatter && mv.label === 1;
+			const inPlace = (!!part.scatter || !!part.repeat?.path) && mv.label === 1;
 			const clone = new Map<number, Prim>();
 			for (const cur of sub) {
 				const src = { ...cur, ...home.get(cur.index)! };
@@ -604,6 +804,19 @@ function expandCopies(parts: Part[], prims: Prim[], byId: Map<string, Prim>, war
 }
 
 const sub3 = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const SQRT1_2 = Math.SQRT1_2;
+
+function chamferUnion(a: number, b: number, c: number): number {
+	return Math.min(a, b, (a + b - c) * SQRT1_2);
+}
+
+function chamferSub(cutter: number, target: number, c: number): number {
+	return Math.max(target, -cutter, (target - cutter + c) * SQRT1_2);
+}
+
+function chamferIntersect(a: number, b: number, c: number): number {
+	return Math.max(a, b, (a + b + c) * SQRT1_2);
+}
 
 /* ---------------------------------------------------------------- field */
 
@@ -612,7 +825,11 @@ export function partDist(pr: Prim, x: number, y: number, z: number): number {
 	let d = primDist(pr, x, y, z);
 	for (const op of pr.cutBy) {
 		const dop = primDist(op, x, y, z);
-		d = op.op === 'carve' ? ssub(dop, d, op.k) : smax(d, dop, op.k);
+		if (op.chamfer > 0) {
+			d = op.op === 'carve' ? chamferSub(dop, d, op.chamfer) : chamferIntersect(d, dop, op.chamfer);
+		} else {
+			d = op.op === 'carve' ? ssub(dop, d, op.k) : smax(d, dop, op.k);
+		}
 	}
 	return d;
 }
@@ -628,10 +845,13 @@ export function bodyBase(c: Compiled, x: number, y: number, z: number, list?: Ar
 		if (pr.scoped) continue;
 		const di = pr.cutBy.length ? partDist(pr, x, y, z) : primDist(pr, x, y, z);
 		if (pr.op === 'add') {
-			d = started ? smin(d, di, pr.k) : di;
+			d = !started ? di : pr.chamfer > 0 ? chamferUnion(d, di, pr.chamfer) : smin(d, di, pr.k);
 			started = true;
-		} else if (pr.op === 'carve') d = ssub(di, d, pr.k);
-		else d = smax(d, di, pr.k);
+		} else if (pr.op === 'carve') {
+			d = pr.chamfer > 0 ? chamferSub(di, d, pr.chamfer) : ssub(di, d, pr.k);
+		} else {
+			d = pr.chamfer > 0 ? chamferIntersect(d, di, pr.chamfer) : smax(d, di, pr.k);
+		}
 	}
 	return d;
 }
@@ -760,6 +980,51 @@ function sculptFn(s: Sculpt, a: { p: V3; n: V3 } | null, b: { p: V3; n: V3 } | n
 				}
 			};
 		}
+		case 'panel_line': {
+			// Crisp hard-surface CAD seam groove from a to b (k = 0 sharp walls)
+			if (!a || !b) return null;
+			const w = r;
+			const off = Math.max(0, w - amt);
+			const p0 = add(a.p, scale(a.n, off));
+			const p1 = add(b.p, scale(b.n, off));
+			const seg = sub(p1, p0);
+			const l2 = Math.max(dot(seg, seg), 1e-12);
+			const min: V3 = [Math.min(p0[0], p1[0]) - w, Math.min(p0[1], p1[1]) - w, Math.min(p0[2], p1[2]) - w];
+			const max: V3 = [Math.max(p0[0], p1[0]) + w, Math.max(p0[1], p1[1]) + w, Math.max(p0[2], p1[2]) + w];
+			return {
+				id, min, max, global: false, lip: 1.2,
+				apply: (d, x, y, z) => {
+					const px = x - p0[0], py = y - p0[1], pz = z - p0[2];
+					const h = clamp((px * seg[0] + py * seg[1] + pz * seg[2]) / l2, 0, 1);
+					const cd = Math.hypot(px - seg[0] * h, py - seg[1] * h, pz - seg[2] * h) - w;
+					return Math.max(d, -cd);
+				}
+			};
+		}
+		case 'chamfer': {
+			// Hard-surface planar bevel cut along segment a..b
+			if (!a || !b) return null;
+			const n = s.normal ? norm(s.normal as V3) : norm(add(a.n, b.n));
+			const p0 = sub(a.p, scale(n, amt));
+			const p1 = sub(b.p, scale(n, amt));
+			const seg = sub(p1, p0);
+			const l2 = Math.max(dot(seg, seg), 1e-12);
+			const min: V3 = [Math.min(a.p[0], b.p[0]) - r, Math.min(a.p[1], b.p[1]) - r, Math.min(a.p[2], b.p[2]) - r];
+			const max: V3 = [Math.max(a.p[0], b.p[0]) + r, Math.max(a.p[1], b.p[1]) + r, Math.max(a.p[2], b.p[2]) + r];
+			return {
+				id, min, max, global: false, lip: 1.35,
+				apply: (d, x, y, z) => {
+					const px = x - p0[0], py = y - p0[1], pz = z - p0[2];
+					const h = clamp((px * seg[0] + py * seg[1] + pz * seg[2]) / l2, 0, 1);
+					const c: V3 = [p0[0] + seg[0] * h, p0[1] + seg[1] * h, p0[2] + seg[2] * h];
+					const t = Math.hypot(x - c[0], y - c[1], z - c[2]) / r;
+					if (t >= 1) return d;
+					const pd = (x - c[0]) * n[0] + (y - c[1]) * n[1] + (z - c[2]) * n[2];
+					const w = falloff(t);
+					return d + (Math.max(d, pd) - d) * w;
+				}
+			};
+		}
 	}
 }
 
@@ -824,6 +1089,67 @@ export function primColor(pr: Prim, p: V3, n?: V3): RGB {
 	}
 	w *= pt.amount;
 	return [base[0] + (pt.color[0] - base[0]) * w, base[1] + (pt.color[1] - base[1]) * w, base[2] + (pt.color[2] - base[2]) * w];
+}
+
+/**
+ * Evaluate procedural weathering (convex curvature edge-wear, concave/AO cavity dirt,
+ * and upward-facing moss/dust/snow) for both color and PBR roughness/metalness.
+ */
+export function evaluateWeathering(
+	pr: Prim,
+	baseColor: RGB,
+	baseRough: number,
+	baseMetal: number,
+	p: V3,
+	n: V3,
+	curvature: number,
+	ao: number
+): { color: RGB; roughness: number; metalness: number } {
+	const w = pr.weathering;
+	if (!w) return { color: baseColor, roughness: baseRough, metalness: baseMetal };
+
+	let col: RGB = [baseColor[0], baseColor[1], baseColor[2]];
+	let rough = baseRough;
+	let metal = baseMetal;
+	const breakNoise = fbm3(p[0] * 18, p[1] * 18, p[2] * 18);
+
+	// 1. Cavity dirt (negative curvature + ambient occlusion crevices)
+	if (w.cavityDirt > 0) {
+		const cav = clamp((-curvature * 0.65 + (1 - ao) * 1.15) * (0.7 + breakNoise * 0.6) * w.cavityDirt, 0, 1);
+		col = [
+			col[0] + (w.dirtColor[0] - col[0]) * cav,
+			col[1] + (w.dirtColor[1] - col[1]) * cav,
+			col[2] + (w.dirtColor[2] - col[2]) * cav
+		];
+		rough = rough + (w.dirtRoughness - rough) * cav;
+		metal = metal * (1 - cav * 0.85);
+	}
+
+	// 2. Convex edge wear (positive curvature ridges + micro-chipping noise)
+	if (w.edgeWear > 0) {
+		const wear = clamp((Math.max(0, curvature) * 1.35 - 0.15 + (breakNoise - 0.45) * 0.45) * w.edgeWear, 0, 1);
+		col = [
+			col[0] + (w.wearColor[0] - col[0]) * wear,
+			col[1] + (w.wearColor[1] - col[1]) * wear,
+			col[2] + (w.wearColor[2] - col[2]) * wear
+		];
+		rough = rough + (w.wearRoughness - rough) * wear;
+		metal = metal + (w.wearMetalness - metal) * wear;
+	}
+
+	// 3. Top-down moss / snow / dust accumulation on upward normals
+	if (w.moss > 0 && n[1] > 0.2) {
+		const topMask = clamp(((n[1] - 0.2) / 0.8) * (0.65 + breakNoise * 0.7) * w.moss, 0, 1);
+		col = [
+			col[0] + (w.mossColor[0] - col[0]) * topMask,
+			col[1] + (w.mossColor[1] - col[1]) * topMask,
+			col[2] + (w.mossColor[2] - col[2]) * topMask
+		];
+		rough = rough + (0.92 - rough) * topMask;
+		metal = metal * (1 - topMask * 0.95);
+	}
+
+	return { color: col, roughness: clamp(rough, 0, 1), metalness: clamp(metal, 0, 1) };
 }
 
 export function worldAabb(prims: Prim[]): { min: V3; max: V3 } | null {

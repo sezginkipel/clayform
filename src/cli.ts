@@ -337,8 +337,8 @@ async function main() {
 			return;
 		}
 		case 'layout': {
-			const { buildLayout, critiqueLayout, describeLayout, mergeBuilds, parseLayout } = await import('./layout.js');
-			if (!pos[0]) die('usage: clayform layout <file.layout.json> [--render out.png] [--export out.glb] [--triangles N]');
+			const { buildLayout, critiqueLayout, describeLayout, exportLayoutInstancedGlb, mergeBuilds, parseLayout } = await import('./layout.js');
+			if (!pos[0]) die('usage: clayform layout <file.layout.json> [--render out.png] [--export out.glb] [--instanced] [--triangles N]');
 			const parsed = parseLayout(JSON.parse(readFileSync(pos[0]!, 'utf8')));
 			if (!parsed.ok) die(parsed.error);
 			const resolveRef = (ref: string) => loadSceneSoft(ref);
@@ -352,8 +352,14 @@ async function main() {
 			if (flags.get('export')) {
 				const simplified = new Map();
 				for (const [ref, b] of lb.builds) simplified.set(ref, await simplifyBuild(b, flags.get('triangles') ? { triangles: Number(flags.get('triangles')) } : {}));
-				writeFileSync(flags.get('export')!, exportGlb(mergeBuilds(lb, simplified), { rig: false }).glb);
-				console.log(`wrote ${flags.get('export')}`);
+				if (flags.has('instanced')) {
+					const inst = exportLayoutInstancedGlb({ ...lb, builds: simplified });
+					writeFileSync(flags.get('export')!, inst.glb);
+					console.log(`wrote instanced ${flags.get('export')} (${inst.stats.instances} instances sharing ${inst.stats.meshes} meshes · ${(inst.stats.bytes / 1024).toFixed(1)} KB)`);
+				} else {
+					writeFileSync(flags.get('export')!, exportGlb(mergeBuilds(lb, simplified), { rig: false }).glb);
+					console.log(`wrote ${flags.get('export')}`);
+				}
 			}
 			return;
 		}
@@ -614,6 +620,56 @@ async function main() {
 			console.log(`auto-rigged ${pos[0]} → ${out} (${glb.stats.joints} joints · ${glb.stats.animations} clips · ${glb.stats.sockets} sockets)`);
 			return;
 		}
+		case 'retopo': {
+			const { bakeHighToLow, exportQuadObj, retopologizeBuild } = await import('./core/retopo.js');
+			if (!pos[0]) die('usage: clayform retopo <scene|template> [-o out.glb|out.obj] [--res 36] [--high 112] [--texture 1024]');
+			const scene = loadSceneSoft(pos[0]);
+			const targetResolution = flags.has('res') ? Number(flags.get('res')) : 36;
+			const out = flags.get('out') ?? `${stem(pos[0])}_retopo.glb`;
+			if (out.endsWith('.obj')) {
+				const r = retopologizeBuild(scene, { targetResolution });
+				writeFileSync(out, exportQuadObj(r), 'utf8');
+				console.log(`wrote quad-dominant OBJ ${out} (${r.quadCount.toLocaleString('en')} quads + ${r.triangleCount.toLocaleString('en')} tris)`);
+			} else {
+				const baked = bakeHighToLow(scene, {
+					targetResolution,
+					highResolution: flags.has('high') ? Number(flags.get('high')) : 112,
+					textureSize: flags.has('texture') ? Number(flags.get('texture')) : 1024
+				});
+				writeFileSync(out, baked.glb);
+				const quadPath = out.replace(/\.glb$/i, '_quad.obj');
+				writeFileSync(quadPath, baked.quadObj, 'utf8');
+				console.log(`wrote high-to-low baked ${out} (${(baked.glb.byteLength / 1024).toFixed(1)} KB, ${baked.atlas.charts} conformal charts) + ${quadPath} (${baked.quadCount} quads)`);
+			}
+			return;
+		}
+		case 'retarget': {
+			const { extractGlbClips, parseBvh, retargetToScene } = await import('./anim/retarget.js');
+			if (!pos[0] || !pos[1]) die('usage: clayform retarget <scene|template> <anim.bvh|anim.glb> [-o out.glb|out.clay.json] [--clip-id mocap] [--speed 1]');
+			const scene = loadSceneSoft(pos[0]);
+			const animFile = pos[1];
+			let sourceAnim;
+			if (/\.glb$/i.test(animFile)) {
+				const clips = extractGlbClips(new Uint8Array(readFileSync(animFile)));
+				if (!clips.length) die(`no animations found in ${animFile}`);
+				sourceAnim = clips[0];
+			} else {
+				sourceAnim = parseBvh(readFileSync(animFile, 'utf8'), stem(animFile));
+			}
+			const retargeted = retargetToScene(scene, sourceAnim, {
+				clipId: flags.get('clip-id'),
+				speed: flags.has('speed') ? Number(flags.get('speed')) : 1
+			});
+			const out = flags.get('out') ?? `${stem(pos[0])}_${retargeted.clip.id}.glb`;
+			if (out.endsWith('.json')) {
+				writeFileSync(out, JSON.stringify(retargeted.scene, null, 2) + '\n', 'utf8');
+			} else {
+				const b = await simplifyBuild(await buildSceneAsync(retargeted.scene));
+				writeFileSync(out, exportGlb(b, { rig: true }).glb);
+			}
+			console.log(`retargeted ${animFile} → ${out} (clip "${retargeted.clip.id}", ${Object.keys(retargeted.mappedBones).length} mapped bones, strideScale ${retargeted.strideScale})`);
+			return;
+		}
 		case 'init-agent': {
 			const { generateAgentConfigs } = await import('./init-agent.js');
 			const { mkdirSync } = await import('node:fs');
@@ -652,6 +708,8 @@ async function main() {
   clayform svg <icon.svg> [-o out.clay.json|out.glb] [--size 0.5] [--depth 0.08]   convert 2D SVG icon/logo to 3D
   clayform web <scene|template> [-o Hero.svelte|Hero.tsx|Hero.r3f.tsx|Hero.threlte.svelte|hero.html] [--interaction cursor-follow|scroll-rotate|hover-bounce|exploded]
   clayform prefab <scene|template> [-o dir] [--engine godot|unity] [--kind character|prop|vehicle]   playable .tscn + .gd / C# controller
+  clayform retopo <scene|template> [-o out.glb|out.obj] [--res 36] [--high 112] [--texture 1024]     quad retopo + high-to-low normal bake
+  clayform retarget <scene|template> <anim.bvh|anim.glb> [-o out.glb|out.clay.json] [--clip-id id]   retarget BVH MoCap or Mixamo GLB
   clayform spritesheet <scene|template> [-o dir] [--directions 8] [--tile 64] [--pixel-art]   2.5D sprites + normal map + Godot .tres
   clayform fracture <scene|template> [-o dir] [--chunks 6] [--engine godot|unity|unreal]      intact/damaged/destroyed Voronoi chunks
   clayform autorig <mesh.glb|.obj> [-o rigged.glb] [--archetype biped|quadruped|vehicle] [--skeleton humanoid|mixamo|unreal]
@@ -671,7 +729,7 @@ async function main() {
   clayform eval [--templates] [--bench dir] [--engine godot|unity|unreal]   automated test harness
   clayform view <scene|template|file.glb> [--port 5231] [--watch]   three.js viewer, live reload
   clayform compare <scene> <ref.png> [--view front] [-o overlay.png]   fit to a reference image
-  clayform layout <file.layout.json> [--render out.png] [--export out.glb]   place many objects
+  clayform layout <file.layout.json> [--render out.png] [--export out.glb] [--instanced]   place many objects
   clayform migrate <scene.clay.json> [-o out]   upgrade a file written in an older format
   clayform guide                        the manual agents read`);
 	}

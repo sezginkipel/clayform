@@ -16,7 +16,8 @@
 import { clothTargets, meshMorphs, morphIds } from '../anim/morph.js';
 import { boneName, exportLocals, humanoidSkeleton, partsSkeleton, type ExportSkeleton, type SkeletonNaming } from '../anim/humanoid.js';
 import type { Build, MeshData } from '../core/build.js';
-import { m4Compose, m4Invert, qIdentity, srgbToLinear, type V3 } from '../core/math.js';
+import { cross, hexToRgb, m4Compose, m4Invert, norm, qIdentity, qNormalize, srgbToLinear, sub, type Quat, type V3 } from '../core/math.js';
+import type { SceneCamera, SceneLight } from '../core/schema.js';
 import { buildRig, sampleClip, type Rig, type SampledClip } from '../anim/rig.js';
 import { VERSION } from '../version.js';
 import { convexHull } from './hull.js';
@@ -37,6 +38,10 @@ export interface GlbOptions {
 	naming?: 'godot' | 'unreal' | 'unity' | 'plain';
 	/** bake the colors into a square texture of this many pixels (e.g. 1024) instead of vertex colors */
 	texture?: number;
+	/** UV unwrap algorithm when baking textures: 'charts' or 'conformal' */
+	uvMode?: 'charts' | 'conformal';
+	/** optional high-resolution SDF build for High-to-Low tangent-space normal & AO map baking */
+	highBuild?: Build;
 	/** smooth (default), flat (faceted normals) or toon (banded light baked in, unlit material) */
 	shading?: Shading;
 	/** light steps for toon shading (default 3) */
@@ -73,10 +78,44 @@ export interface GlbResult {
 	expressions?: { id: string; vertices: number; max: number }[];
 }
 
-const FLOAT = 5126, USHORT = 5123, UINT = 5125;
-const ARRAY_BUFFER = 34962, ELEMENT_ARRAY_BUFFER = 34963;
+export const GLTF_FLOAT = 5126, GLTF_USHORT = 5123, GLTF_UINT = 5125;
+export const GLTF_ARRAY_BUFFER = 34962, GLTF_ELEMENT_ARRAY_BUFFER = 34963;
+const FLOAT = GLTF_FLOAT, USHORT = GLTF_USHORT, UINT = GLTF_UINT;
+const ARRAY_BUFFER = GLTF_ARRAY_BUFFER, ELEMENT_ARRAY_BUFFER = GLTF_ELEMENT_ARRAY_BUFFER;
 
-class BinWriter {
+/** Compute a unit quaternion orienting glTF local `-Z` toward `to - from` with upright `+Y` horizon (zero roll). */
+export function aimMinusZRotation(from: V3, to: V3): Quat {
+	const delta = sub(to, from);
+	const dLen = Math.hypot(delta[0], delta[1], delta[2]);
+	const fwd: V3 = dLen > 1e-6 ? [delta[0] / dLen, delta[1] / dLen, delta[2] / dLen] : [0, 0, -1];
+	const zAxis: V3 = [-fwd[0], -fwd[1], -fwd[2]];
+	const upRef: V3 = Math.abs(zAxis[1]) > 0.99 ? [0, 0, 1] : [0, 1, 0];
+	const xAxis = norm(cross(upRef, zAxis));
+	const yAxis = norm(cross(zAxis, xAxis));
+
+	// 3x3 rotation matrix columns = (xAxis, yAxis, zAxis) -> unit quaternion
+	const m00 = xAxis[0], m01 = yAxis[0], m02 = zAxis[0];
+	const m10 = xAxis[1], m11 = yAxis[1], m12 = zAxis[1];
+	const m20 = xAxis[2], m21 = yAxis[2], m22 = zAxis[2];
+	const tr = m00 + m11 + m22;
+	let q: Quat;
+	if (tr > 0) {
+		const s = Math.sqrt(tr + 1.0) * 2;
+		q = [(m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, 0.25 * s];
+	} else if (m00 > m11 && m00 > m22) {
+		const s = Math.sqrt(1.0 + m00 - m11 - m22) * 2;
+		q = [0.25 * s, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s];
+	} else if (m11 > m22) {
+		const s = Math.sqrt(1.0 + m11 - m00 - m22) * 2;
+		q = [(m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s];
+	} else {
+		const s = Math.sqrt(1.0 + m22 - m00 - m11) * 2;
+		q = [(m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s];
+	}
+	return qNormalize(q).map((v) => Math.fround(v)) as Quat;
+}
+
+export class BinWriter {
 	chunks: Uint8Array[] = [];
 	length = 0;
 	views: Record<string, unknown>[] = [];
@@ -144,7 +183,14 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 	const prepared = glbMeshes(b, opts);
 	let atlas: Atlas | undefined = opts.atlas?.atlas;
 	const first = opts.atlas?.first ?? 0;
-	if (!atlas && opts.texture) atlas = bakeAtlas(prepared, { size: opts.texture, bakeAo, toonBands: toon ? opts.bands ?? 3 : 0 });
+	if (!atlas && opts.texture)
+		atlas = bakeAtlas(prepared, {
+			size: opts.texture,
+			bakeAo,
+			toonBands: toon ? opts.bands ?? 3 : 0,
+			uvMode: opts.uvMode,
+			highBuild: opts.highBuild
+		});
 	const extensionsUsed = new Set<string>();
 	// relief and shine maps travel with the atlas when parts use material presets (toon is unlit: it has no use for them)
 	const withMaps = !!(atlas?.normalPng && atlas.ormPng) && !toon;
@@ -153,25 +199,59 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 	const materials: Record<string, unknown>[] = [];
 	const matIndex = new Map<string, number>();
 	let usesEmissiveStrength = false;
-	const materialFor = (pi: number): number => {
+	const materialFor = (pi: number, isFurMesh = false): number => {
 		const p = prims[pi];
+		const doubleSided = isFurMesh || !!(p && (p.part.cloth || p.opacity < 1 || p.transmission > 0));
 		const key = p
-			? `${p.roughness.toFixed(2)}|${p.metalness.toFixed(2)}|${p.emissive ? p.emissive.map((c) => c.toFixed(3)).join(',') : '-'}|${p.emissiveStrength.toFixed(2)}`
+			? [
+					p.roughness.toFixed(2),
+					p.metalness.toFixed(2),
+					p.emissive ? p.emissive.map((c) => c.toFixed(3)).join(',') : '-',
+					p.emissiveStrength.toFixed(2),
+					p.opacity.toFixed(3),
+					p.transmission.toFixed(3),
+					p.ior.toFixed(3),
+					p.thickness.toFixed(3),
+					p.attenuationColor ? p.attenuationColor.map((c) => c.toFixed(3)).join(',') : '-',
+					p.clearcoat.toFixed(3),
+					p.clearcoatRoughness.toFixed(3),
+					p.sheen.toFixed(3),
+					p.sheenColor ? p.sheenColor.map((c) => c.toFixed(3)).join(',') : '-',
+					p.iridescence.toFixed(3),
+					doubleSided ? '2s' : '1s'
+				].join('|')
 			: 'default';
 		const hit = matIndex.get(key);
 		if (hit !== undefined) return hit;
-		const pbr: Record<string, unknown> = { baseColorFactor: [1, 1, 1, 1], metallicFactor: toon ? 0 : p?.metalness ?? 0, roughnessFactor: toon ? 1 : p?.roughness ?? 0.75 };
+
+		const opacity = p?.opacity ?? 1;
+		const effMetal = p ? (p.transmission > 0 ? Math.min(p.metalness, Math.max(0, 1 - p.transmission)) : p.metalness) : 0;
+		const pbr: Record<string, unknown> = {
+			baseColorFactor: [1, 1, 1, opacity],
+			metallicFactor: toon ? 0 : effMetal,
+			roughnessFactor: toon ? 1 : p?.roughness ?? 0.75
+		};
 		if (atlas) pbr.baseColorTexture = { index: 0 };
 		if (withMaps) {
 			// roughness and metalness come from the ORM map (G, B); the factors multiply it, so they are 1
-			pbr.metallicFactor = 1;
+			pbr.metallicFactor = p && p.transmission > 0 ? 0 : 1;
 			pbr.roughnessFactor = 1;
 			pbr.metallicRoughnessTexture = { index: 2 };
 		}
 		const m: Record<string, unknown> = {
-			name: p ? (p.emissive ? `glow_${materials.length}` : p.metalness > 0.5 ? `metal_${materials.length}` : `surface_${materials.length}`) : 'surface',
+			name: p
+				? p.transmission > 0
+					? `glass_${materials.length}`
+					: p.emissive
+						? `glow_${materials.length}`
+						: p.metalness > 0.5
+							? `metal_${materials.length}`
+							: `surface_${materials.length}`
+				: 'surface',
 			pbrMetallicRoughness: pbr,
-			...(withMaps ? { normalTexture: { index: 1 } } : {})
+			...(withMaps ? { normalTexture: { index: 1 } } : {}),
+			...(opacity < 1 ? { alphaMode: 'BLEND' } : {}),
+			...(doubleSided ? { doubleSided: true } : {})
 		};
 		const ext: Record<string, unknown> = {};
 		if (p?.emissive) {
@@ -179,6 +259,44 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 			if (p.emissiveStrength > 1 && !toon) {
 				ext.KHR_materials_emissive_strength = { emissiveStrength: p.emissiveStrength };
 				usesEmissiveStrength = true;
+			}
+		}
+		if (p && !toon) {
+			if (p.transmission > 0) {
+				ext.KHR_materials_transmission = { transmissionFactor: p.transmission };
+				extensionsUsed.add('KHR_materials_transmission');
+			}
+			if (Math.abs(p.ior - 1.5) > 1e-3 || p.transmission > 0) {
+				ext.KHR_materials_ior = { ior: p.ior };
+				extensionsUsed.add('KHR_materials_ior');
+			}
+			if (p.thickness > 0 && (p.transmission > 0 || p.opacity < 1)) {
+				const vol: Record<string, unknown> = { thicknessFactor: p.thickness };
+				if (p.attenuationColor) vol.attenuationColor = p.attenuationColor.map(srgbToLinear);
+				ext.KHR_materials_volume = vol;
+				extensionsUsed.add('KHR_materials_volume');
+			}
+			if (p.clearcoat > 0) {
+				ext.KHR_materials_clearcoat = {
+					clearcoatFactor: p.clearcoat,
+					clearcoatRoughnessFactor: p.clearcoatRoughness
+				};
+				extensionsUsed.add('KHR_materials_clearcoat');
+			}
+			if (p.sheen > 0) {
+				const baseSheen = p.sheenColor ?? p.color;
+				ext.KHR_materials_sheen = {
+					sheenColorFactor: baseSheen.map((v) => srgbToLinear(v) * p.sheen),
+					sheenRoughnessFactor: p.roughness
+				};
+				extensionsUsed.add('KHR_materials_sheen');
+			}
+			if (p.iridescence > 0) {
+				ext.KHR_materials_iridescence = {
+					iridescenceFactor: p.iridescence,
+					iridescenceIor: 1.3
+				};
+				extensionsUsed.add('KHR_materials_iridescence');
 			}
 		}
 		if (toon) {
@@ -241,9 +359,10 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 			attrs.WEIGHTS_0 = w.accessor(Wt, 'VEC4', FLOAT, { target: ARRAY_BUFFER });
 		}
 		// group triangles by material
+		const isFur = src.name.endsWith('_fur');
 		const groups = new Map<number, number[]>();
 		for (let t = 0; t < m.indices.length / 3; t++) {
-			const mi = forceMaterial ?? materialFor(m.triPrim[t]);
+			const mi = forceMaterial ?? materialFor(m.triPrim[t], isFur);
 			let g = groups.get(mi);
 			if (!g) groups.set(mi, (g = []));
 			g.push(m.indices[t * 3], m.indices[t * 3 + 1], m.indices[t * 3 + 2]);
@@ -484,6 +603,17 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 		}
 	}
 
+	/* ------------------------------------------------- lights & cameras */
+	const { khrLights, gltfCameras } = appendGltfLightsAndCameras(
+		scene.lights,
+		scene.cameras,
+		scene.palette,
+		nodes,
+		sceneNodes,
+		safeName
+	);
+	if (khrLights.length) extensionsUsed.add('KHR_lights_punctual');
+
 	/* ----------------------------------------------------------- texture */
 	let images: Record<string, unknown>[] | undefined;
 	if (atlas) {
@@ -510,6 +640,8 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 		json.skins = [{ name: 'rig', joints: jointNode, inverseBindMatrices: ibmAcc, skeleton: jointNode[0] }];
 	}
 	if (animations.length) json.animations = animations;
+	if (gltfCameras.length) json.cameras = gltfCameras;
+	if (khrLights.length) json.extensions = { KHR_lights_punctual: { lights: khrLights } };
 	if (images) {
 		json.images = images;
 		// clamp: charts sit right at the edge of the atlas in places
@@ -543,6 +675,75 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 	};
 }
 
+/** Shared helper for appending `KHR_lights_punctual` lights and `cameras` to a glTF node graph. */
+export function appendGltfLightsAndCameras(
+	lights: SceneLight[] | undefined,
+	cameras: SceneCamera[] | undefined,
+	palette: Record<string, string> | undefined,
+	nodes: Record<string, unknown>[],
+	sceneNodes: number[],
+	safeName: (n: string) => string
+): { khrLights: Record<string, unknown>[]; gltfCameras: Record<string, unknown>[] } {
+	const khrLights: Record<string, unknown>[] = [];
+	for (const l of lights ?? []) {
+		const hex = !l.color ? '#ffffff' : l.color.startsWith('#') ? l.color : (palette?.[l.color] ?? '#ffffff');
+		const rgb = hexToRgb(hex).map(srgbToLinear);
+		const def: Record<string, unknown> = {
+			name: l.id,
+			type: l.type,
+			color: [Math.fround(rgb[0]), Math.fround(rgb[1]), Math.fround(rgb[2])],
+			intensity: l.intensity ?? 2.5
+		};
+		if (l.range !== undefined && l.type !== 'directional') def.range = l.range;
+		if (l.type === 'spot') {
+			const inner = ((l.innerConeAngle ?? 20) * Math.PI) / 180;
+			const outer = Math.min(Math.PI / 2 - 1e-4, Math.max(inner + 0.01, ((l.outerConeAngle ?? 38) * Math.PI) / 180));
+			def.spot = { innerConeAngle: inner, outerConeAngle: outer };
+		}
+		const lightIdx = khrLights.push(def) - 1;
+		const pos: V3 = l.position ?? [2, 3, 2];
+		const tgt: V3 = l.target ?? [0, 0.5, 0];
+		const node: Record<string, unknown> = {
+			name: safeName(`light_${l.id}`),
+			translation: pos,
+			...(l.type !== 'point' ? { rotation: aimMinusZRotation(pos, tgt) } : {}),
+			extensions: { KHR_lights_punctual: { light: lightIdx } }
+		};
+		nodes.push(node);
+		sceneNodes.push(nodes.length - 1);
+	}
+
+	const gltfCameras: Record<string, unknown>[] = [];
+	for (const cam of cameras ?? []) {
+		const kind = cam.type ?? 'perspective';
+		const znear = cam.near ?? 0.01;
+		const zfar = Math.max(znear + 0.1, cam.far ?? 100);
+		const camDef: Record<string, unknown> =
+			kind === 'orthographic'
+				? {
+						name: cam.id,
+						type: 'orthographic',
+						orthographic: { xmag: cam.zoom ?? 1, ymag: cam.zoom ?? 1, znear, zfar }
+					}
+				: {
+						name: cam.id,
+						type: 'perspective',
+						perspective: { yfov: ((cam.fov ?? 38) * Math.PI) / 180, znear, zfar }
+					};
+		const camIdx = gltfCameras.push(camDef) - 1;
+		const tgt: V3 = cam.target ?? [0, 0.5, 0];
+		nodes.push({
+			name: safeName(`camera_${cam.id}`),
+			camera: camIdx,
+			translation: cam.position,
+			rotation: aimMinusZRotation(cam.position, tgt)
+		});
+		sceneNodes.push(nodes.length - 1);
+	}
+
+	return { khrLights, gltfCameras };
+}
+
 /** Where a kit's normal or ORM map lives next to its atlas: atlas.png → atlas_normal.png. */
 export function mapUri(uri: string, kind: 'normal' | 'orm'): string {
 	return uri.replace(/(\.png)?$/i, `_${kind}.png`);
@@ -568,7 +769,7 @@ function remapMesh(m: MeshData, remap: Uint32Array, indices: Uint32Array): MeshD
 	};
 }
 
-function packGlb(json: Record<string, unknown>, bin: Uint8Array): Uint8Array {
+export function packGlb(json: Record<string, unknown>, bin: Uint8Array): Uint8Array {
 	let text = new TextEncoder().encode(JSON.stringify(json));
 	const jpad = (4 - (text.length % 4)) % 4;
 	if (jpad) {

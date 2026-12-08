@@ -26,7 +26,7 @@ export function rigidLeg(rest: YZ, target: YZ): number {
  * (forward when the leg is straight), and an out-of-reach target is clamped
  * to the leg's length.
  */
-export function twoBoneLeg(knee: YZ, foot: YZ, target: YZ): { hip: number; knee: number; reach: number } {
+export function twoBoneLeg(knee: YZ, foot: YZ, target: YZ, poleZ?: number): { hip: number; knee: number; reach: number } {
 	const l1 = len2(knee);
 	const shin: YZ = [foot[0] - knee[0], foot[1] - knee[1]];
 	const l2 = len2(shin);
@@ -42,7 +42,9 @@ export function twoBoneLeg(knee: YZ, foot: YZ, target: YZ): { hip: number; knee:
 		return { th, k, bend };
 	});
 	let pick = candidates[0];
-	if (Math.abs(restBend) > 1e-6 * l1 * l2) pick = candidates.find((c) => Math.sign(c.bend) === Math.sign(restBend)) ?? pick;
+	if (poleZ !== undefined && Math.abs(poleZ) > 1e-5) {
+		pick = Math.abs(candidates[0].k[1] - poleZ) <= Math.abs(candidates[1].k[1] - poleZ) ? candidates[0] : candidates[1];
+	} else if (Math.abs(restBend) > 1e-6 * l1 * l2) pick = candidates.find((c) => Math.sign(c.bend) === Math.sign(restBend)) ?? pick;
 	else pick = candidates[0].k[1] >= candidates[1].k[1] ? candidates[0] : candidates[1];
 	const hip = wrap(pick.th - ang(knee));
 	const shinWorld = ang([t[0] - pick.k[0], t[1] - pick.k[1]]) - ang(shin);
@@ -65,6 +67,8 @@ type Q4 = [number, number, number, number];
 const dot3 = (a: P3, b: P3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross3 = (a: P3, b: P3): P3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const scale3 = (a: P3, s: number): P3 => [a[0] * s, a[1] * s, a[2] * s];
+const subP3 = (a: P3, b: P3): P3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const addP3 = (a: P3, b: P3): P3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const len3 = (a: P3) => Math.hypot(a[0], a[1], a[2]);
 const unit3 = (a: P3): P3 => scale3(a, 1 / (len3(a) || 1));
 
@@ -99,20 +103,19 @@ const qrot = (q: Q4, v: P3): P3 => {
  * Two-bone IK in 3D, for an arm. `upper` is shoulder → elbow and `lower`
  * elbow → hand at rest, `target` where the hand should be, all relative to
  * the shoulder in its parent's frame. The elbow bends toward `pole` (the way
- * it bends at rest when the arm is not straight). Returns the shoulder's
- * rotation and the elbow's rotation in the upper arm's frame, and how far
- * the target was within reach (above 1 = stretched as far as it goes).
+ * it bends at rest when the arm is not straight, unless `forcePole` is true).
+ * Returns the shoulder's rotation and the elbow's rotation in the upper arm's frame.
  */
-export function twoBoneArm(upper: P3, lower: P3, target: P3, pole: P3): { shoulder: Q4; elbow: Q4; reach: number } {
+export function twoBoneArm(upper: P3, lower: P3, target: P3, pole: P3, forcePole = false): { shoulder: Q4; elbow: Q4; reach: number } {
 	const l1 = len3(upper), l2 = len3(lower);
 	const d0 = len3(target) || 1e-6;
 	const d = Math.min(Math.max(d0, Math.abs(l1 - l2) + 1e-5), (l1 + l2) * 0.9999);
 	const t = scale3(target, 1 / d0);
-	// the bend direction: the rest bend if the arm is bent, otherwise the pole
+	// the bend direction: explicit pole if forced, else rest bend if the arm is bent, otherwise the pole
 	const restHand: P3 = [upper[0] + lower[0], upper[1] + lower[1], upper[2] + lower[2]];
 	const along = unit3(restHand);
 	const bentAt = [upper[0] - along[0] * dot3(upper, along), upper[1] - along[1] * dot3(upper, along), upper[2] - along[2] * dot3(upper, along)] as P3;
-	const hint = len3(bentAt) > 0.05 * l1 ? bentAt : pole;
+	const hint = forcePole ? pole : len3(bentAt) > 0.05 * l1 ? bentAt : pole;
 	let side: P3 = [hint[0] - t[0] * dot3(hint, t), hint[1] - t[1] * dot3(hint, t), hint[2] - t[2] * dot3(hint, t)];
 	if (len3(side) < 1e-6) side = Math.abs(t[1]) < 0.9 ? cross3(t, [0, 1, 0]) : cross3(t, [1, 0, 0]);
 	side = unit3(side);
@@ -140,4 +143,81 @@ export function twoBoneArm(upper: P3, lower: P3, target: P3, pole: P3): { should
 	// the elbow's rotation lives in the upper arm's frame
 	const elbow = qmul(qmul(qconj(shoulder), turn), shoulder);
 	return { shoulder, elbow, reach: d0 / (l1 + l2) };
+}
+
+/**
+ * N-bone 3D FABRIK (Forward And Backward Reaching Inverse Kinematics) solver.
+ * `joints` are rest joint positions `[root, j1, ..., tip]` in a common frame (length >= 2).
+ * Returns solved 3D joint positions and per-bone local quaternion rotations `[q0, ..., q_{n-2}]`
+ * suitable for hierarchical parent-child joints whose rest rotations are identity.
+ */
+export function solveFabrik(
+	joints: P3[],
+	target: P3,
+	opts: { pole?: P3; iterations?: number; tolerance?: number } = {}
+): { positions: P3[]; rotations: Q4[]; reach: number } {
+	const n = joints.length;
+	if (n < 2) return { positions: joints.slice(), rotations: [], reach: 0 };
+	const lengths: number[] = [];
+	let totalLen = 0;
+	for (let i = 0; i < n - 1; i++) {
+		const l = Math.max(1e-6, len3(subP3(joints[i + 1], joints[i])));
+		lengths.push(l);
+		totalLen += l;
+	}
+	const root = joints[0];
+	const toTarget = subP3(target, root);
+	const dist = len3(toTarget);
+	const reach = dist / Math.max(totalLen, 1e-6);
+	const p: P3[] = joints.map((j) => [j[0], j[1], j[2]]);
+
+	// Seed interior joints slightly toward pole plane so straight chains buckle in the desired direction
+	if (opts.pole && dist < totalLen * 0.999) {
+		const poleDir = unit3(subP3(opts.pole, root));
+		for (let i = 1; i < n - 1; i++) {
+			const w = Math.sin((Math.PI * i) / (n - 1)) * 0.15 * lengths[i - 1];
+			p[i] = addP3(p[i], scale3(poleDir, w));
+		}
+	}
+
+	if (dist >= totalLen * 0.9999) {
+		const dir = unit3(dist > 1e-8 ? toTarget : subP3(joints[n - 1], root));
+		for (let i = 0; i < n - 1; i++) {
+			p[i + 1] = addP3(p[i], scale3(dir, lengths[i]));
+		}
+	} else {
+		const iters = opts.iterations ?? 12;
+		const tol = opts.tolerance ?? 1e-4;
+		for (let it = 0; it < iters; it++) {
+			if (len3(subP3(p[n - 1], target)) <= tol) break;
+			// Forward reaching: pull from end-effector back to root
+			p[n - 1] = [target[0], target[1], target[2]];
+			for (let i = n - 2; i >= 0; i--) {
+				const dir = unit3(subP3(p[i], p[i + 1]));
+				p[i] = addP3(p[i + 1], scale3(dir, lengths[i]));
+			}
+			// Backward reaching: anchor root and push out to end-effector
+			p[0] = [root[0], root[1], root[2]];
+			for (let i = 0; i < n - 1; i++) {
+				const dir = unit3(subP3(p[i + 1], p[i]));
+				p[i + 1] = addP3(p[i], scale3(dir, lengths[i]));
+			}
+		}
+	}
+
+	// Convert solved positions into hierarchical local bone rotations (since Clayform rest rotations are identity)
+	const rotations: Q4[] = [];
+	let parentWorldRot: Q4 = [0, 0, 0, 1];
+	for (let i = 0; i < n - 1; i++) {
+		const restVec = subP3(joints[i + 1], joints[i]);
+		const curRestInWorld = qrot(parentWorldRot, restVec);
+		const wantVec = subP3(p[i + 1], p[i]);
+		const worldTurn = fromTo(curRestInWorld, wantVec);
+		// localRot = conj(parentWorldRot) * worldTurn * parentWorldRot
+		const localRot = qmul(qmul(qconj(parentWorldRot), worldTurn), parentWorldRot);
+		rotations.push(localRot);
+		parentWorldRot = qmul(parentWorldRot, localRot);
+	}
+
+	return { positions: p, rotations, reach };
 }

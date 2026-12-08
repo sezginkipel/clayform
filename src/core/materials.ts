@@ -17,7 +17,11 @@
 import { fbm3, noise3 } from './sdf.js';
 import type { V3 } from './math.js';
 
-export const PRESETS = ['wood', 'planks', 'brick', 'stone', 'cobbles', 'tiles', 'metal', 'rust', 'fabric', 'leather', 'grass', 'bark', 'marble', 'sand'] as const;
+export const PRESETS = [
+	'wood', 'planks', 'brick', 'stone', 'cobbles', 'tiles', 'metal', 'rust',
+	'fabric', 'leather', 'grass', 'bark', 'marble', 'sand',
+	'glass', 'water', 'chrome', 'car_paint', 'velvet', 'crystal_gem', 'ceramic'
+] as const;
 export type PresetKind = (typeof PRESETS)[number];
 
 export interface PresetSample {
@@ -28,15 +32,51 @@ export interface PresetSample {
 	shade?: number;
 }
 
+export interface PresetPhysical {
+	roughness?: number;
+	metalness?: number;
+	transmission?: number;
+	ior?: number;
+	thickness?: number;
+	clearcoat?: number;
+	clearcoatRoughness?: number;
+	sheen?: number;
+	iridescence?: number;
+}
+
+/** Physical PBR defaults activated automatically when a material uses one of the hyper-real presets. */
+export function presetPhysicalDefaults(kind: PresetKind | undefined): PresetPhysical {
+	switch (kind) {
+		case 'glass':
+			return { roughness: 0.04, metalness: 0, transmission: 0.92, ior: 1.52, thickness: 0.12, clearcoat: 0.4, clearcoatRoughness: 0.03 };
+		case 'water':
+			return { roughness: 0.06, metalness: 0, transmission: 0.88, ior: 1.333, thickness: 0.35 };
+		case 'crystal_gem':
+			return { roughness: 0.03, metalness: 0, transmission: 0.86, ior: 2.15, thickness: 0.22, iridescence: 0.45, clearcoat: 0.8, clearcoatRoughness: 0.02 };
+		case 'chrome':
+			return { roughness: 0.05, metalness: 1.0, clearcoat: 0.35, clearcoatRoughness: 0.04 };
+		case 'car_paint':
+			return { roughness: 0.24, metalness: 0.65, clearcoat: 1.0, clearcoatRoughness: 0.04 };
+		case 'ceramic':
+			return { roughness: 0.14, metalness: 0, clearcoat: 0.85, clearcoatRoughness: 0.06 };
+		case 'velvet':
+			return { roughness: 0.88, metalness: 0, sheen: 0.95 };
+		default:
+			return {};
+	}
+}
+
 /** Feature size in meters when none is given. */
 export const PRESET_SCALE: Record<PresetKind, number> = {
 	wood: 0.05, planks: 0.18, brick: 0.25, stone: 0.3, cobbles: 0.15, tiles: 0.2, metal: 0.05, rust: 0.2,
-	fabric: 0.02, leather: 0.02, grass: 0.12, bark: 0.06, marble: 0.4, sand: 0.3
+	fabric: 0.02, leather: 0.02, grass: 0.12, bark: 0.06, marble: 0.4, sand: 0.3,
+	glass: 0.25, water: 0.18, chrome: 0.08, car_paint: 0.04, velvet: 0.025, crystal_gem: 0.12, ceramic: 0.15
 };
 
 /** The accent a preset uses when none is given, derived from the base colour. */
 export function defaultAccent(kind: PresetKind, base: [number, number, number]): [number, number, number] {
 	const k = (f: number) => base.map((c) => Math.max(0, Math.min(1, c * f))) as [number, number, number];
+	const lift = (f: number) => base.map((c) => Math.max(0, Math.min(1, c + (1 - c) * f))) as [number, number, number];
 	switch (kind) {
 		case 'brick':
 		case 'tiles':
@@ -49,6 +89,15 @@ export function defaultAccent(kind: PresetKind, base: [number, number, number]):
 			return [0.72, 0.68, 0.36]; // dry patches
 		case 'marble':
 			return k(0.55);
+		case 'glass':
+		case 'water':
+		case 'crystal_gem':
+		case 'chrome':
+			return lift(0.45);
+		case 'car_paint':
+		case 'velvet':
+		case 'ceramic':
+			return lift(0.28);
 		default:
 			return k(0.62);
 	}
@@ -183,6 +232,37 @@ export function samplePreset(kind: PresetKind, l: V3, n: V3, scale: number): Pre
 			const ripple = (Math.sin((x + fbm3(x * 0.3, 0, z * 0.3) * 2) * Math.PI * 2) + 1) / 2;
 			const grain = noise3(x * 40, y * 40, z * 40);
 			return { mix: ripple * 0.3 + grain * 0.15, height: ripple * 0.7 + grain * 0.3, rough: 1, metal: 0 };
+		}
+		case 'glass': {
+			const sheen = Math.max(0, 1 - Math.abs(n[2])) * 0.28 + noise3(x * 0.5, y * 0.5, z * 0.5) * 0.04;
+			return { mix: sheen, height: 0.5, rough: 0.04, metal: 0 };
+		}
+		case 'water': {
+			const wave = (Math.sin(x * Math.PI * 2 + fbm3(x, y, z) * 3) + Math.cos(z * Math.PI * 2)) * 0.25 + 0.5;
+			return { mix: wave * 0.35, height: wave, rough: 0.06, metal: 0 };
+		}
+		case 'chrome': {
+			const band = (Math.sin((y * 0.8 + n[1] * 1.5) * Math.PI) + 1) * 0.18;
+			return { mix: band, height: 0.5, rough: 0.05, metal: 1 };
+		}
+		case 'car_paint': {
+			// metallic flake micro-sparkle under clearcoat
+			const flake = noise3(x * 24, y * 24, z * 24);
+			return { mix: flake * 0.18, height: 0.5 + flake * 0.02, rough: 0.22, metal: 0.65 };
+		}
+		case 'velvet': {
+			const nap = noise3(x * 16, y * 16, z * 16);
+			const rim = Math.pow(1 - Math.abs(n[2]), 1.6) * 0.45;
+			return { mix: Math.min(1, rim + nap * 0.15), height: 0.5 + nap * 0.25, rough: 0.9, metal: 0 };
+		}
+		case 'crystal_gem': {
+			const w = worley(x + y * 0.4, z - y * 0.4);
+			const facet = smooth(0.05, 0.45, w.f2 - w.f1);
+			return { mix: (1 - facet) * 0.4 + w.id * 0.2, height: facet, rough: 0.03, metal: 0, shade: 0.9 + w.id * 0.2 };
+		}
+		case 'ceramic': {
+			const glaze = noise3(x * 2, y * 2, z * 2) * 0.08;
+			return { mix: glaze, height: 0.5 + glaze * 0.15, rough: 0.14, metal: 0 };
 		}
 	}
 }

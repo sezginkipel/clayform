@@ -6,16 +6,22 @@
 	import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 	import {
 		applyOps,
+		bakeHighToLow,
 		bakeSpriteSheet,
 		buildScene,
 		critique,
 		emptyScene,
 		exportGlb,
 		exportPrefab,
+		exportQuadObj,
 		exportWebComponent,
 		extractFixes,
+		extractGlbClips,
 		fractureBuild,
+		parseBvh,
 		parseScene,
+		retargetToScene,
+		retopologizeBuild,
 		type Build,
 		type Issue,
 		type MacroKind,
@@ -24,6 +30,12 @@
 		type WebExportFormat,
 		type WebInteractionPreset
 	} from '../../../../src/browser.js';
+	import {
+		applyStudioLighting,
+		configureHyperRealRenderer,
+		upgradeToHyperRealMaterials,
+		type StudioRigPreset
+	} from '../../../../src/studio.js';
 	import { SITE_URL } from '$lib/meta';
 
 	let { data } = $props();
@@ -42,8 +54,10 @@
 	let showBounds = $state(false);
 	let fracturedPreview = $state(false);
 	let liveHeroTilt = $state(false);
+	let hyperRealStudio = $state(true);
+	let studioRig = $state<StudioRigPreset>('product_glass');
 
-	type DrawerTab = 'none' | 'web' | 'prefab' | 'svg' | 'byok';
+	type DrawerTab = 'none' | 'web' | 'prefab' | 'retopo' | 'mocap' | 'svg' | 'byok';
 	let activeDrawer = $state<DrawerTab>('none');
 
 	// Web Hero Export options
@@ -52,6 +66,69 @@
 
 	// Game Engine Prefab options
 	let prefabEngine = $state<PrefabEngine>('godot');
+
+	// Retopo & High-to-Low Bake options
+	let retopoRes = $state(34);
+	let retopoHighRes = $state(96);
+	let retopoTexSize = $state(512);
+
+	// BVH / GLB MoCap Retargeting options
+	const SAMPLE_BVH = `HIERARCHY
+ROOT Hips
+{
+  OFFSET 0.00 0.90 0.00
+  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+  JOINT Spine
+  {
+    OFFSET 0.00 0.22 0.00
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    JOINT Head
+    {
+      OFFSET 0.00 0.28 0.00
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      End Site { OFFSET 0.00 0.16 0.00 }
+    }
+    JOINT LeftArm
+    {
+      OFFSET 0.20 0.18 0.00
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      End Site { OFFSET 0.00 -0.35 0.00 }
+    }
+    JOINT RightArm
+    {
+      OFFSET -0.20 0.18 0.00
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      End Site { OFFSET 0.00 -0.35 0.00 }
+    }
+  }
+  JOINT LeftUpLeg
+  {
+    OFFSET 0.10 0.00 0.00
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    End Site { OFFSET 0.00 -0.48 0.00 }
+  }
+  JOINT RightUpLeg
+  {
+    OFFSET -0.10 0.00 0.00
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    End Site { OFFSET 0.00 -0.48 0.00 }
+  }
+}
+MOTION
+Frames: 9
+Frame Time: 0.15
+0.0 0.90 0.0  0 0 0    0 0 0    0 0 0     12 -25 0   -135 -20 0   0 -15 0    0 15 0
+0.0 0.84 0.0  4 -6 10  -3 8 -8  -5 6 12   22 -35 0   -150 -10 15  6 20 0    -6 -20 0
+0.0 0.92 0.0  0 4 0    0 -4 0   0 -8 0    18 -15 0   -120 -10 -15 0 -18 0    0 18 0
+0.0 0.83 0.0  -4 -6 -10 3 8 8   5 6 -12   24 -35 0   -155 -15 18  -6 -22 0   6 22 0
+0.0 0.95 0.0  0 0 0    0 -6 0   -8 0 0    130 -15 10 -130 -15 -10 8 -28 0   -8 -28 0
+0.0 0.85 0.0  3 -5 8   -2 6 -6  0 4 10    35 -20 0   -145 -10 12  0 22 0     0 -22 0
+0.0 0.91 0.0  -3 3 -8  2 -3 6   0 -4 -10  20 -30 0   -125 -10 -12 0 -18 0    0 18 0
+0.0 0.86 0.0  2 -4 5   -1 4 -4  0 2 5     15 -22 0   -140 -15 8   4 12 0    -4 -12 0
+0.0 0.90 0.0  0 0 0    0 0 0    0 0 0     12 -25 0   -135 -20 0   0 -15 0    0 15 0`;
+
+	let bvhInput = $state(SAMPLE_BVH);
+	let retargetClipId = $state('mocap_victory');
 
 	// SVG-to-3D converter options
 	let svgInput = $state(
@@ -98,6 +175,8 @@
 			clip: string;
 			paused: boolean;
 			speed: number;
+			hyperReal: boolean;
+			rigPreset: StudioRigPreset;
 		}) => void;
 	} | null = $state(null);
 
@@ -377,6 +456,274 @@
 		flashStatus(`Exported ${slug}.glb (${(glb.byteLength / 1024).toFixed(0)} KB)`);
 	}
 
+	function applyHyperPreset(kind: 'glass_potion' | 'weathered_mech' | 'furry_creature' | 'spline_wrap') {
+		fracturedPreview = false;
+		hyperRealStudio = true;
+		if (kind === 'glass_potion') {
+			studioRig = 'product_glass';
+			const scene: Scene = {
+				format: 'clayform/1',
+				name: 'Hyper-Real Glass Elixir',
+				settings: { resolution: 68, uvMode: 'conformal' },
+				parts: [
+					{
+						id: 'pedestal',
+						shape: { type: 'cylinder', height: 0.08, radius: 0.24, rounding: 0.015 },
+						position: [0, 0.04, 0],
+						chamfer: 0.01,
+						edges: 'sharp',
+						material: { color: '#1e293b', preset: { kind: 'ceramic' }, roughness: 0.12, clearcoat: 0.9, clearcoatRoughness: 0.05 }
+					},
+					{
+						id: 'elixir_core',
+						shape: { type: 'sphere', radius: 0.145 },
+						position: [0, 0.25, 0],
+						separate: true,
+						material: { color: '#38bdf8', emissive: '#0284c7', emissiveStrength: 1.6, roughness: 0.15, iridescence: 0.7 }
+					},
+					{
+						id: 'flask_glass',
+						shape: { type: 'sphere', radius: 0.19 },
+						position: [0, 0.25, 0],
+						separate: true,
+						material: {
+							color: '#e0f2fe',
+							preset: { kind: 'glass' },
+							roughness: 0.03,
+							transmission: 0.95,
+							ior: 1.52,
+							thickness: 0.18,
+							attenuationColor: '#7dd3fc',
+							clearcoat: 0.8,
+							clearcoatRoughness: 0.03
+						}
+					},
+					{
+						id: 'neck_glass',
+						shape: { type: 'cylinder', height: 0.14, radius: 0.065, rounding: 0.01 },
+						attach: { to: 'flask_glass', side: 'top', embed: 0.2 },
+						separate: true,
+						material: {
+							color: '#e0f2fe',
+							roughness: 0.03,
+							transmission: 0.94,
+							ior: 1.52,
+							thickness: 0.1,
+							attenuationColor: '#7dd3fc'
+						}
+					},
+					{
+						id: 'cork_stopper',
+						shape: { type: 'cone', height: 0.09, radius: 0.052, topRadius: 0.062, rounding: 0.01 },
+						attach: { to: 'neck_glass', side: 'top', embed: 0.35 },
+						separate: true,
+						material: { color: '#b45309', preset: { kind: 'wood' }, roughness: 0.78 }
+					},
+					{
+						id: 'gold_collar',
+						shape: { type: 'torus', radius: 0.07, tube: 0.014 },
+						wrap: { onto: 'neck_glass', offset: 0.004 },
+						position: [0, 0.45, 0],
+						separate: true,
+						material: { color: '#fbbf24', preset: { kind: 'chrome' }, metalness: 0.96, roughness: 0.14 }
+					}
+				],
+				lights: [
+					{ id: 'key', type: 'spot', color: '#fffbeb', intensity: 7.5, position: [2.2, 3.2, 2.4], target: [0, 0.3, 0], innerConeAngle: 18, outerConeAngle: 42 },
+					{ id: 'rim_cyan', type: 'spot', color: '#38bdf8', intensity: 6.0, position: [-2.0, 2.2, -2.2], target: [0, 0.3, 0], innerConeAngle: 18, outerConeAngle: 42 }
+				],
+				cameras: [{ id: 'hero', type: 'perspective', position: [0.9, 0.75, 1.35], target: [0, 0.28, 0], fov: 35 }],
+				clips: [{ id: 'hover', type: 'hover', amplitude: 0.4 }]
+			};
+			activeClip = 'hover';
+			pushEdit(scene, 'Loaded Hyper-Real Refractive Glass Elixir (KHR_materials_transmission + volume + clearcoat)');
+		} else if (kind === 'weathered_mech') {
+			studioRig = 'cinematic_rim';
+			const robot = JSON.parse(JSON.stringify(data.templates.find((t) => t.id === 'robot')!.scene)) as Scene;
+			robot.name = 'Battle-Worn Heavy Mech';
+			robot.settings = { ...(robot.settings ?? {}), skinning: 'smooth', uvMode: 'conformal' };
+			for (const p of robot.parts) {
+				if (p.op === undefined || p.op === 'add') {
+					p.chamfer = 0.012;
+					p.edges = 'sharp';
+					p.creaseAngle = 35;
+					p.material = {
+						...(p.material ?? {}),
+						clearcoat: 0.45,
+						clearcoatRoughness: 0.18,
+						weathering: {
+							edgeWear: 0.85,
+							wearColor: '#f1f5f9',
+							cavityDirt: 0.65,
+							dirtColor: '#292524',
+							moss: 0.12
+						}
+					};
+				}
+			}
+			const torso = robot.parts.find((p) => p.role === 'body') ?? robot.parts[0];
+			if (torso) {
+				robot.sculpts = [
+					...(robot.sculpts ?? []),
+					{
+						id: 'armor_seam',
+						kind: 'panel_line',
+						at: { to: torso.id, side: 'front', offset: [-0.55, 0.12] },
+						to: { to: torso.id, side: 'front', offset: [0.55, 0.12] },
+						radius: 0.012,
+						amount: 0.008
+					}
+				];
+			}
+			selectedTemplateId = 'robot';
+			activeClip = robot.clips?.[0]?.id ?? 'walk';
+			pushEdit(robot, 'Applied SDF Curvature Edge-Wear, Cavity Dirt, 45° Chamfers & Hard-Surface Panel Lines');
+		} else if (kind === 'furry_creature') {
+			studioRig = 'turntable_hdri';
+			const quad = JSON.parse(JSON.stringify(data.templates.find((t) => t.id === 'quadruped')!.scene)) as Scene;
+			quad.name = 'Furry Highland Beast';
+			quad.settings = { ...(quad.settings ?? {}), skinning: 'smooth' };
+			const bodyPart = quad.parts.find((p) => p.role === 'body') ?? quad.parts[0];
+			if (bodyPart) {
+				bodyPart.fur = {
+					count: 140,
+					length: 0.085,
+					width: 0.02,
+					gravity: 0.38,
+					curl: 0.25,
+					color: '#92400e',
+					tipColor: '#fde68a',
+					where: 'up',
+					seed: 7
+				};
+				bodyPart.material = { ...(bodyPart.material ?? {}), sheen: 0.65, sheenColor: '#fef3c7' };
+			}
+			selectedTemplateId = 'quadruped';
+			activeClip = quad.clips?.[0]?.id ?? 'walk';
+			pushEdit(quad, 'Spawned 140 skinned 3D fur cards + velvet sheen + smooth multi-bone heat skinning');
+		} else if (kind === 'spline_wrap') {
+			studioRig = 'product_glass';
+			const scene: Scene = {
+				format: 'clayform/1',
+				name: 'Spline Chain & Shrinkwrap',
+				settings: { resolution: 64 },
+				parts: [
+					{
+						id: 'core_orb',
+						shape: { type: 'sphere', radius: 0.24 },
+						position: [0, 0.34, 0],
+						material: { color: '#1d4ed8', preset: { kind: 'car_paint' }, clearcoat: 1, clearcoatRoughness: 0.04, iridescence: 0.5 }
+					},
+					{
+						id: 'wrapped_stud',
+						shape: { type: 'cylinder', height: 0.035, radius: 0.045, rounding: 0.008 },
+						position: [0, 0.34, 0.38],
+						wrap: { onto: 'core_orb', offset: 0.006, align: true },
+						repeat: { count: 8, around: 'core_orb' },
+						separate: true,
+						material: { color: '#fbbf24', metalness: 0.92, roughness: 0.18 }
+					},
+					{
+						id: 'spline_link',
+						shape: { type: 'torus', radius: 0.042, tube: 0.013 },
+						separate: true,
+						repeat: {
+							count: 16,
+							alignPath: true,
+							closed: true,
+							path: [
+								[0.36, 0.16, 0],
+								[0.25, 0.36, 0.25],
+								[0, 0.54, 0.36],
+								[-0.25, 0.36, 0.25],
+								[-0.36, 0.16, 0],
+								[-0.25, 0.36, -0.25],
+								[0, 0.54, -0.36],
+								[0.25, 0.36, -0.25]
+							]
+						},
+						material: { color: '#e2e8f0', preset: { kind: 'chrome' }, metalness: 0.96, roughness: 0.12 }
+					}
+				],
+				clips: [{ id: 'spin', type: 'spin', speed: 0.6 }]
+			};
+			activeClip = 'spin';
+			pushEdit(scene, 'Built 3D Catmull-Rom Spline Array (repeat.path) + SDF Surface Shrinkwrap (wrap)');
+		}
+	}
+
+	function downloadQuadObj() {
+		if (!currentScene) return;
+		const retopo = retopologizeBuild(currentScene, { targetResolution: retopoRes });
+		const obj = exportQuadObj(retopo);
+		const slug = (currentScene.name || 'model').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+		downloadBytes(new TextEncoder().encode(obj), `${slug}_quad.obj`, 'text/plain;charset=utf-8');
+		flashStatus(`Exported ${slug}_quad.obj (${retopo.quadCount.toLocaleString('en')} clean 4-vertex quads)`);
+	}
+
+	function downloadHighToLowGlb() {
+		if (!currentScene) return;
+		const baked = bakeHighToLow(currentScene, {
+			targetResolution: retopoRes,
+			highResolution: retopoHighRes,
+			textureSize: retopoTexSize
+		});
+		const slug = (currentScene.name || 'model').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+		downloadBytes(baked.glb, `${slug}_retopo_baked.glb`, 'model/gltf-binary');
+		flashStatus(
+			`Baked High(${retopoHighRes})→Low(${retopoRes}) ${slug}_retopo_baked.glb (${baked.quadCount} quads · ${baked.atlas.charts} Conformal LSCM charts + tangent normal/ORM)`
+		);
+	}
+
+	function runRetargetBvhText() {
+		if (!currentScene) return;
+		try {
+			const src = parseBvh(bvhInput, retargetClipId || 'mocap_victory');
+			const res = retargetToScene(currentScene, src, { clipId: retargetClipId || 'mocap_victory' });
+			const boneCount = Object.keys(res.mappedBones).length;
+			activeClip = res.clip.id;
+			isPaused = false;
+			pushEdit(
+				res.scene,
+				`Retargeted BVH → clip "${res.clip.id}" (${boneCount} bones matched, strideScale ${res.strideScale})`
+			);
+		} catch (e) {
+			parseError = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	async function handleAnimFileUpload(ev: Event) {
+		const input = ev.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		if (!file || !currentScene) return;
+		try {
+			const clipStem = file.name.replace(/\.(bvh|glb)$/i, '').replace(/[^a-z0-9_]+/gi, '_').toLowerCase() || 'imported_mocap';
+			let src;
+			if (/\.glb$/i.test(file.name)) {
+				const buf = new Uint8Array(await file.arrayBuffer());
+				const clips = extractGlbClips(buf);
+				if (!clips.length) throw new Error(`No animation clips found in ${file.name}`);
+				src = clips[0];
+			} else {
+				const txt = await file.text();
+				bvhInput = txt;
+				src = parseBvh(txt, clipStem);
+			}
+			retargetClipId = clipStem;
+			const res = retargetToScene(currentScene, src, { clipId: clipStem });
+			activeClip = res.clip.id;
+			isPaused = false;
+			pushEdit(
+				res.scene,
+				`Retargeted "${file.name}" → clip "${res.clip.id}" (${Object.keys(res.mappedBones).length} bones matched)`
+			);
+		} catch (e) {
+			parseError = e instanceof Error ? e.message : String(e);
+		} finally {
+			input.value = '';
+		}
+	}
+
 	function downloadWebHero() {
 		if (!currentScene) return;
 		const b = buildScene(currentScene, { resolution: 56 });
@@ -482,7 +829,9 @@
 			bounds: showBounds,
 			clip: activeClip,
 			paused: isPaused,
-			speed
+			speed,
+			hyperReal: hyperRealStudio,
+			rigPreset: studioRig
 		};
 		if (viewerApi) {
 			viewerApi.setOptions(opts);
@@ -498,8 +847,7 @@
 		const renderer = new THREE.WebGLRenderer({ antialias: true });
 		renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 		renderer.setSize(initW, initH);
-		renderer.toneMapping = THREE.ACESFilmicToneMapping;
-		renderer.shadowMap.enabled = true;
+		configureHyperRealRenderer(renderer, THREE, { exposure: 1.2, shadows: true });
 		viewportEl.appendChild(renderer.domElement);
 
 		const scene3d = new THREE.Scene();
@@ -531,6 +879,9 @@
 		let modelRoot: THREE.Group | null = null;
 		let colliderGroup: THREE.Group | null = null;
 		let socketGroup: THREE.Group | null = null;
+		let studioLightsGroup: THREE.Object3D | null = null;
+		let lastLoadedBuild: Build | null = null;
+		let lastFractured = false;
 		let mixer: THREE.AnimationMixer | null = null;
 		let gltfClips: THREE.AnimationClip[] = [];
 		let viewportVisible = true;
@@ -542,8 +893,29 @@
 			bounds: showBounds,
 			clip: activeClip,
 			paused: isPaused,
-			speed
+			speed,
+			hyperReal: hyperRealStudio,
+			rigPreset: studioRig
 		};
+
+		function refreshStudioLighting(sceneDoc: Scene) {
+			if (studioLightsGroup) {
+				scene3d.remove(studioLightsGroup);
+				studioLightsGroup = null;
+			}
+			if (curOpts.hyperReal) {
+				sun.visible = false;
+				const applied = applyStudioLighting(scene3d as any, sceneDoc, THREE as any, {
+					preset: curOpts.rigPreset,
+					shadowMapSize: 2048
+				});
+				studioLightsGroup = applied.group as unknown as THREE.Object3D;
+				renderer.toneMappingExposure = applied.exposure;
+			} else {
+				sun.visible = true;
+				renderer.toneMappingExposure = 1.05;
+			}
+		}
 
 		const PART_PALETTE = [
 			new THREE.Color('#2563eb'),
@@ -597,6 +969,8 @@
 		}
 
 		function loadBuild(b: Build, fractured: boolean) {
+			lastLoadedBuild = b;
+			lastFractured = fractured;
 			const renderBuild = fractured ? fractureBuild(b, { chunks: 6 }) : b;
 			// If fractured, slightly separate chunks outward so fracture seams are clearly visible
 			if (fractured) {
@@ -672,6 +1046,11 @@
 						colliderGroup.add(colNode);
 					}
 
+					if (curOpts.hyperReal) {
+						upgradeToHyperRealMaterials(modelRoot as any, b.compiled.scene, THREE as any);
+					}
+					refreshStudioLighting(b.compiled.scene);
+
 					scene3d.add(modelRoot);
 					scene3d.add(colliderGroup);
 					scene3d.add(socketGroup);
@@ -698,7 +1077,16 @@
 
 		function setOptions(opts: typeof curOpts) {
 			const prevClip = curOpts.clip;
+			const prevHyper = curOpts.hyperReal;
+			const prevRig = curOpts.rigPreset;
 			curOpts = opts;
+			if (opts.hyperReal !== prevHyper && lastLoadedBuild) {
+				loadBuild(lastLoadedBuild, lastFractured);
+				return;
+			}
+			if (opts.rigPreset !== prevRig && lastLoadedBuild) {
+				refreshStudioLighting(lastLoadedBuild.compiled.scene);
+			}
 			if (modelRoot) {
 				modelRoot.traverse((n: any) => {
 					if (n.parent?.name?.startsWith('SOCKET_')) n.visible = opts.sockets;
@@ -814,14 +1202,33 @@
 <main id="main" class="play-wrap" data-state={buildState}>
 	<header class="play-top">
 		<div>
-			<h1>Interactive 3D Studio</h1>
+			<h1>Interactive Hyper-Real 3D Studio</h1>
 			<p>
-				Powered live by <code>@s1444/clayform/browser</code>: real SDF meshing, procedural IK &amp; animations, SVG-to-3D extrusion,
-				8-direction sprite baking, Voronoi fracture, Godot/Unity prefabs, and Svelte / React / R3F / Threlte export.
+				Powered live by <code>@s1444/clayform/browser</code> + <code>@s1444/clayform/studio</code>: refractive physical PBR, quad
+				retopology &amp; High-to-Low normal baking, BVH/Mixamo MoCap retargeting, fur &amp; collision cloth, Godot/Unity prefabs, and
+				Svelte / React / R3F / Threlte export.
 			</p>
 		</div>
 		<div class="top-actions">
 			<button type="button" class="btn primary" data-agent-action="export-glb" onclick={downloadGlb}>Download .glb</button>
+			<button
+				type="button"
+				class="btn"
+				aria-pressed={activeDrawer === 'retopo'}
+				data-agent-action="toggle-retopo"
+				onclick={() => toggleDrawer('retopo')}
+			>
+				Quad Retopo &amp; Bake
+			</button>
+			<button
+				type="button"
+				class="btn"
+				aria-pressed={activeDrawer === 'mocap'}
+				data-agent-action="toggle-mocap"
+				onclick={() => toggleDrawer('mocap')}
+			>
+				Retarget .bvh / .glb
+			</button>
 			<button
 				type="button"
 				class="btn"
@@ -867,6 +1274,83 @@
 
 	{#if statusNotice}
 		<div class="notice" role="status" aria-live="polite">{statusNotice}</div>
+	{/if}
+
+	{#if activeDrawer === 'retopo'}
+		<section class="byok-panel" aria-label="Quad-Dominant Retopology and High-to-Low Normal Baking">
+			<div class="byok-head">
+				<h2>Clean Quad-Dominant Retopology &amp; High-to-Low Poly Normal Bake (<code>retopo_scene</code>)</h2>
+				<span class="badge">Conformal LSCM UVs · 4-Vertex Quad .OBJ</span>
+			</div>
+			<p>
+				Relax coarse edge loops tangentially onto the exact SDF surface to export a subdivision-ready 4-vertex Wavefront
+				<code>.obj</code> quad mesh, or bake high-resolution SDF normal, AO, weathering, and ORM maps onto a low-poly game
+				<code>.glb</code>.
+			</p>
+			<div class="byok-grid">
+				<label>
+					<span>Target Quad Grid Resolution</span>
+					<input type="number" min="18" max="64" step="2" bind:value={retopoRes} />
+				</label>
+				<label>
+					<span>High-Poly Bake SDF Resolution</span>
+					<input type="number" min="64" max="140" step="8" bind:value={retopoHighRes} />
+				</label>
+				<label>
+					<span>Conformal Atlas Resolution (px)</span>
+					<select bind:value={retopoTexSize}>
+						<option value={512}>512 × 512 (Fast)</option>
+						<option value={1024}>1024 × 1024 (Production)</option>
+					</select>
+				</label>
+			</div>
+			<div class="byok-foot">
+				<button type="button" class="btn primary" data-agent-action="bake-high-to-low" onclick={downloadHighToLowGlb}>
+					Bake &amp; Download High→Low .glb
+				</button>
+				<button type="button" class="btn" data-agent-action="download-quad-obj" onclick={downloadQuadObj}>
+					Download Clean Quad .obj
+				</button>
+			</div>
+		</section>
+	{/if}
+
+	{#if activeDrawer === 'mocap'}
+		<section class="byok-panel" aria-label="External BVH and Mixamo GLB Animation Retargeting">
+			<div class="byok-head">
+				<h2>External <code>.bvh</code> MoCap &amp; Mixamo <code>.glb</code> Animation Retargeting (<code>retarget_animation</code>)</h2>
+				<span class="badge">T-Pose / A-Pose Auto-Align · Anti-Foot-Slide Stride Scale</span>
+			</div>
+			<p>
+				Retarget external motion-capture <code>.bvh</code> or animated Mixamo / Quaternius <code>.glb</code> files directly onto the active
+				Clayform character rig right in your browser.
+			</p>
+			<div class="byok-grid">
+				<label style="grid-column: span 2;">
+					<span>BVH Motion Capture Data</span>
+					<textarea class="svg-box" rows="4" bind:value={bvhInput}></textarea>
+				</label>
+				<label>
+					<span>Target Clip ID &amp; File Upload (<code>.bvh</code> / <code>.glb</code>)</span>
+					<input type="text" bind:value={retargetClipId} placeholder="mocap_victory" />
+					<input type="file" accept=".bvh,.glb" onchange={handleAnimFileUpload} style="margin-top: 6px; font-size: 13px;" />
+				</label>
+			</div>
+			<div class="byok-foot">
+				<button type="button" class="btn primary" data-agent-action="retarget-bvh" onclick={runRetargetBvhText}>
+					Retarget &amp; Play on Current Character
+				</button>
+				<button
+					type="button"
+					class="chip"
+					onclick={() => {
+						bvhInput = SAMPLE_BVH;
+						retargetClipId = 'mocap_victory';
+						runRetargetBvhText();
+					}}>Sample MoCap: Victory Wave &amp; Squat</button
+				>
+			</div>
+		</section>
 	{/if}
 
 	{#if activeDrawer === 'web'}
@@ -1071,6 +1555,22 @@
 			</div>
 
 			<div class="presets-bar">
+				<span class="preset-label">Hyper-real v0.18:</span>
+				<button type="button" class="chip" data-agent-action="preset-glass-potion" onclick={() => applyHyperPreset('glass_potion')}>
+					Glass Elixir (Refractive)
+				</button>
+				<button type="button" class="chip" data-agent-action="preset-weathered-mech" onclick={() => applyHyperPreset('weathered_mech')}>
+					Weathered Mech + Panel Lines
+				</button>
+				<button type="button" class="chip" data-agent-action="preset-furry-creature" onclick={() => applyHyperPreset('furry_creature')}>
+					3D Fur Cards + Sheen
+				</button>
+				<button type="button" class="chip" data-agent-action="preset-spline-wrap" onclick={() => applyHyperPreset('spline_wrap')}>
+					Spline Array + Shrinkwrap
+				</button>
+			</div>
+
+			<div class="presets-bar">
 				<span class="preset-label">Agent edits:</span>
 				<button type="button" class="chip" data-agent-action="preset-goblin" onclick={() => applyPreset('goblin')}>
 					Goblin from Biped
@@ -1127,6 +1627,28 @@
 		<section class="viewer-pane" aria-label="3D viewport and diagnostics">
 			<div class="viewer-toolbar">
 				<div class="toggle-group">
+					<button
+						type="button"
+						class="btn sm"
+						aria-pressed={hyperRealStudio}
+						data-agent-action="toggle-hyper-real-studio"
+						onclick={() => (hyperRealStudio = !hyperRealStudio)}
+					>
+						Physical GPU Studio
+					</button>
+					{#if hyperRealStudio}
+						<select
+							aria-label="Studio lighting rig"
+							data-agent-action="select-studio-rig"
+							bind:value={studioRig}
+							style="height: 36px; font-size: 13px; border: 1px solid var(--line-strong); border-radius: var(--radius); padding: 0 8px; background: var(--paper); color: var(--ink);"
+						>
+							<option value="product_glass">Rig: Product Glass</option>
+							<option value="cinematic_rim">Rig: Cinematic Rim</option>
+							<option value="turntable_hdri">Rig: Turntable HDRI</option>
+							<option value="cyber_neon">Rig: Cyber Neon</option>
+						</select>
+					{/if}
 					<button
 						type="button"
 						class="btn sm"

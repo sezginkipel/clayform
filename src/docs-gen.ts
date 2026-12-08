@@ -4,7 +4,30 @@
  */
 
 import { z } from 'zod';
-import { Key, Track, Clip, Effect, EFFECT_PRESETS, Material, Part, Pattern, Scene, Sculpt, Settings, Shape, Anchor, Detail, CLIP_TYPES } from './core/schema.js';
+import {
+	Key,
+	Track,
+	Clip,
+	Effect,
+	EFFECT_PRESETS,
+	Material,
+	Weathering,
+	Decal,
+	Fur,
+	Wrap,
+	IkConfig,
+	SceneLight,
+	SceneCamera,
+	Part,
+	Pattern,
+	Scene,
+	Sculpt,
+	Settings,
+	Shape,
+	Anchor,
+	Detail,
+	CLIP_TYPES
+} from './core/schema.js';
 import { TEMPLATES } from './templates/index.js';
 import { LIBRARY } from './library/parts.js';
 
@@ -93,10 +116,13 @@ export function referenceMarkdown(): string {
 		out.push(`**\`${name}\`** — ${fields.map(([k, v]) => `\`${k}\`${(sh.required ?? []).includes(k) ? '' : '?'}: ${typeOf(v)}${v.description ? ` (${v.description})` : ''}`).join('; ')}`, '');
 	}
 	out.push('### Anchor (`attach`, and sculpt/effect `at`)', '', table(js(Anchor)), '', 'A target can also be `{ "point": [x, y, z] }` in world space.', '');
-	out.push('### Material', '', table(js(Material)), '', '### Pattern', '', table(js(Pattern)), '', '### Detail', '', table(js(Detail)), '');
+	out.push('### Material', '', table(js(Material)), '', '### Weathering (`material.weathering`)', '', table(js(Weathering)), '', '### Pattern', '', table(js(Pattern)), '', '### Detail', '', table(js(Detail)), '');
+	out.push('### Decal (`part.decals[]`)', '', table(js(Decal)), '', '### Fur (`part.fur`)', '', table(js(Fur)), '', '### Shrinkwrap (`part.wrap`)', '', table(js(Wrap)), '', '### IK Config (`part.ik`)', '', table(js(IkConfig)), '');
 	out.push('## Sculpt', '', table(js(Sculpt)), '');
 	out.push('## Clip', '', table(js(Clip)), '', `Clip types: ${CLIP_TYPES.map((c) => `\`${c}\``).join(', ')}.`, '', '### Track', '', table(js(Track)), '', '### Key', '', table(js(Key)), '');
 	out.push('## Effect', '', table(js(Effect)), '', `Presets: ${EFFECT_PRESETS.map((c) => `\`${c}\``).join(', ')}.`, '');
+	out.push('## Light (`scene.lights[]`, `KHR_lights_punctual`)', '', table(js(SceneLight)), '');
+	out.push('## Camera (`scene.cameras[]`)', '', table(js(SceneCamera)), '');
 	return out.join('\n');
 }
 

@@ -101,7 +101,20 @@ export interface Sheet {
 }
 
 export function shadesOf(b: Build): Shade[] {
-	return b.compiled.prims.map((p) => ({ roughness: p.roughness, metalness: p.metalness, emissive: p.emissive, emissiveStrength: p.emissiveStrength }));
+	return b.compiled.prims.map((p) => ({
+		roughness: p.roughness,
+		metalness: p.metalness,
+		emissive: p.emissive,
+		emissiveStrength: p.emissiveStrength,
+		opacity: p.opacity,
+		transmission: p.transmission,
+		ior: p.ior,
+		clearcoat: p.clearcoat,
+		clearcoatRoughness: p.clearcoatRoughness,
+		sheen: p.sheen,
+		sheenColor: p.sheenColor,
+		iridescence: p.iridescence
+	}));
 }
 
 export function renderTiles(b: Build, o: SheetOptions = {}): { tiles: Image[]; names: string[] } {

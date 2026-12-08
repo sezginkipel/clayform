@@ -1,7 +1,7 @@
 {
   "name": "@s1444/clayform",
-  "version": "0.17.0",
-  "description": "Agent-native 3D workshop & browser SDK: AI agents and web/game devs model, sculpt, rig, extrude SVGs, bake 2.5D sprite sheets, and export glTF, Godot/Unity prefabs, Svelte, React, R3F & Threlte 3D components. Zero GPU or server cost.",
+  "version": "0.18.0",
+  "description": "Agent-native 3D workshop, browser SDK & optional GPU physical studio: hyper-realistic glTF PBR (glass, clearcoat, sheen, iridescence, weathering), quad retopo & high-to-low normal baking, conformal UVs & decals, BVH/Mixamo retargeting, fur/cloth collision, Godot/Unity prefabs, R3F & Threlte.",
   "license": "Apache-2.0",
   "author": "Sezgin Kipel <sezginkipel@gmail.com>",
   "type": "module",
@@ -19,9 +19,21 @@
       "types": "./dist/browser.d.ts",
       "default": "./dist/browser.js"
     },
+    "./studio": {
+      "types": "./dist/studio.d.ts",
+      "default": "./dist/studio.js"
+    },
     "./mcp": {
       "types": "./dist/mcp/server.d.ts",
       "default": "./dist/mcp/server.js"
+    }
+  },
+  "peerDependencies": {
+    "three": ">=0.160.0"
+  },
+  "peerDependenciesMeta": {
+    "three": {
+      "optional": true
     }
   },
   "files": [

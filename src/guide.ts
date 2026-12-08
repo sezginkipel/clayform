@@ -63,19 +63,27 @@ Rotations are Euler degrees [x, y, z]. Ground is y=0; with \`settings.ground: "a
   - neither: \`position\` is world.
 - \`op\`: add (default) · carve (cuts every part listed BEFORE it — order matters) · intersect.
   \`only: "wall"\` (or a list) limits a carve/intersect to those parts, wherever they are listed.
-- \`blend\`: smooth-merge radius (m) with everything before it. 0 = hard seam.
+- \`blend\`: smooth-merge radius (m) with everything before it. 0 = hard seam. \`chamfer\`: 45° flat CAD bevel width (m) on unions, carves, or intersects.
+- \`edges\`: per-part \`"auto" | "soft" | "sharp"\` + \`creaseAngle\` (deg) so hard-surface armor/weapons stay razor-sharp on smooth organic bodies.
 - \`mirror: true\` adds a twin across X named \`id.m\`. Parts attached to a mirrored part are
   mirrored too (set \`mirror: false\` to stop that).
 - \`material.preset: { kind, scale?, accent?, relief? }\` names a surface: wood planks brick stone
-  cobbles tiles metal rust fabric leather grass bark marble sand (textured exports add relief and shine maps).
-- \`repeat: { count, step?, turn?, axis?, around?, rows? }\` copies a part and everything on it
-  (window grids, posts, columns around a tower); \`scatter: { on, count, where?, minGap?, scale?,
-  seed? }\` spreads copies over another part (spikes, rivets, rocks and trees on terrain).
-- \`separate: true\` meshes it on its own (wheels, rotors, held props). Otherwise all parts fuse.
-- \`material\`: color (#hex or palette key), roughness, metalness, emissive, emissiveStrength.
+  cobbles tiles metal rust fabric leather grass bark marble sand glass water chrome car_paint velvet crystal_gem ceramic.
+- \`material\`: color (#hex or palette key), roughness, metalness, emissive, emissiveStrength, plus hyper-real glTF PBR:
+  \`opacity\` (0..1), \`transmission\` (0..1 refractive glass/water), \`ior\` (1..2.6), \`thickness\` (m) + \`attenuationColor\`
+  (volume absorption), \`clearcoat\` + \`clearcoatRoughness\`, \`sheen\` + \`sheenColor\`, \`iridescence\`, and procedural
+  \`weathering: { edgeWear?, wearColor?, cavityDirt?, dirtColor?, moss?, mossColor?, scale? }\` (SDF curvature + AO wear/grime).
+- \`decals: [{ src, side?, offset?, size?, rotation?, opacity? }]\` projects PNG logos/emblems/tattoos onto any part face.
+- \`repeat: { count, step?, turn?, axis?, around?, rows?, path?, alignPath?, closed? }\` copies a part linearly, radially, or
+  along a 3D Catmull-Rom \`path: [[x,y,z]…]\` with parallel-transport frames (chains, spines, cables, bridges).
+- \`wrap: { onto, offset?, align? }\` shrinkwraps a part onto another part's exact SDF surface (belts, shoulder pads, decals).
+- \`fur: { count, length, width?, taper?, gravity?, curl?, color?, tipColor?, where?: "up"|"all", seed? }\` spawns 3D tapered hair/fur/grass cards bound to the part's bone.
+- \`scatter: { on, count, where?, minGap?, scale?, seed? }\` spreads copies over another part (spikes, rivets, rocks and trees on terrain).
+- \`separate: true\` meshes it on its own (wheels, rotors, held props; glass/transparent parts separate automatically). Otherwise all parts fuse.
 - \`pattern\`: { kind: spots|stripes|noise|gradient, color, scale, amount, axis: x|y|z|around }.
 - \`detail\`: { amount, scale } bumpy surface (rock, bark, foliage).
 - \`role\`: body, head, leg, arm, tail, wing, wheel, rotor, eye, ear … animation reads it.
+- \`ik: { pole?: [x, y, z], twist?: 0..1 }\` steers elbow/knee bend direction (e.g. backward bird knees) and forearm axial twist; 3+ arm chains solve 3D FABRIK automatically.
 - \`pivot\`: joint location for animation (default: the attach point).
 - \`hidden: true\` keeps a part as an invisible anchor.
 
@@ -85,31 +93,31 @@ Rotations are Euler degrees [x, y, z]. Ground is y=0; with \`settings.ground: "a
   "radius": 0.06, "amount": 0.015, "mirror": true }
 \`\`\`
 kinds: inflate · dent · flatten (cuts \`amount\` deep, plane from the surface normal or \`normal\`) ·
-crease (groove from \`at\` to \`to\`, width = radius, depth = amount) · noise (omit \`at\` for global).
+crease (smooth groove from \`at\` to \`to\`) · panel_line (crisp square-walled hard-surface sci-fi seam) ·
+chamfer (flat 45° beveled edge cut from \`at\` to \`to\`) · noise (omit \`at\` for global).
 \`at\` can also be \`{ "point": [x, y, z] }\`.
 
-## Animation (intent, not keyframes)
+## Animation (intent, keyframes & MoCap retargeting)
 \`{ "id": "walk", "type": "walk", "speed": 1, "amplitude": 1 }\` — loops: idle walk run hop
 fly swim drive spin hover wave nod; one-shots: attack jump sit turn die, and reach point pickup
 look (\`at\`: [x, y, z] or a part id; \`lookAt\` on any clip keeps the head on it); blend (\`from\`, \`to\`:
 a crossfade that ends where \`to\` starts); keyframes. Legs pair by side (bipeds alternate,
 quadrupeds trot diagonally) and walks plant the feet (export has extras.speed: move the
-character at it). Arms counter-swing, wheels roll, rotors spin; tails, ears and antennas
-follow through on a spring (\`secondary: false\` turns that off).
+character at it). Segmented \`body\` chains counter-twist and breathe automatically.
+\`retarget_animation { scene, anim_path | bvh_text, clip_id? }\` imports external \`.bvh\` MoCap or Mixamo/Quaternius \`.glb\` clips directly onto any Clayform character with automatic T-pose/A-pose alignment and stride scaling.
 \`tracks: [{ part, keys: [{ t, rotation: [deg], offset: [m] }] }]\` layers keyframes on top
 (or alone with type "keyframes"). Rotations turn a part about its pivot in world axes.
 Faces: \`expressions: [{ id, preset?: blink|smile|frown|open_mouth|surprise, parts?: { id: changes },
 sculpts? }]\` become morph targets; clips \`blink\`, \`talk\`, \`expression\` (\`expression: id\`) play them and
 \`face: { smile: 1 }\` holds one on any clip. Presets need role "eye" / a "mouth" part; eyes blended
 into the face streak when they close (make their whites and pupils \`separate\`). \`curve\` bends a part.
-\`cloth: { pin?, wind?, amplitude?, wavelength? }\` on a sheet (or separate part) ripples it in every clip
-(flags pin left, capes top); the \`wind\` clip plays only that.
+\`cloth: { pin?, wind?, amplitude?, wavelength?, collide?, gravity? }\` on a sheet (or separate part) ripples it in every clip;
+\`collide: true\` projects cloth vertices outside the character's SDF body so capes/skirts drape without clipping through legs!
 
-## Effects
-\`{ "id": "flame", "preset": "fire" }\` — presets: fire smoke sparks magic explosion dust snow
-rain bubbles heal. Override count, lifetime, speed, spread, gravity, drag, size, colors,
-alpha, emitter, blend, burst, duration, frames, tile. \`preview_effect\` shows frames;
-\`export\` with format "flipbook" writes a sprite sheet PNG + JSON.
+## Effects, Lights & Cameras
+- **Effects**: \`{ "id": "flame", "preset": "fire" }\` — presets: fire smoke sparks magic explosion dust snow rain bubbles heal.
+- **Lights (\`lights\`)**: \`{ id, type: "directional"|"point"|"spot", color?, intensity?, position?, target?, range?, innerConeAngle?, outerConeAngle? }\` — exported via \`KHR_lights_punctual\` and rendered in \`beauty\` & \`@s1444/clayform/studio\`.
+- **Cameras (\`cameras\`)**: \`{ id, type?: "perspective"|"orthographic", position, target?, fov?, zoom?, near?, far? }\` — exported as glTF camera nodes.
 
 ## Edit ops
 add_part{part, after?} · add_library_part{name, id, attach, size?, mirror?, color?} (see list_parts) ·
@@ -120,6 +128,7 @@ path \`d\` → beveled 3D extrude with automatic hole carving) ·
 update_part{id, set} · remove_part{id, cascade?} · rename_part{id, to} ·
 duplicate_part{id, as, set?} · add_sculpt / update_sculpt / remove_sculpt ·
 add_clip / update_clip / remove_clip · add_effect / update_effect / remove_effect ·
+add_light / remove_light / set_lights · add_camera / remove_camera / set_cameras ·
 set_settings{set} · set_palette{set} · set_meta{name?, notes?, style?, category?} · replace{scene}.
 \`auto_fix\` applies \`suggested_ops\` emitted by critics automatically.
 A style (a .style.json shared by a pack) supplies palette keys, material defaults and height
@@ -129,28 +138,27 @@ ranges per category; critics flag colors and sizes that drift from it.
 
 ## Settings
 resolution (cells on the longest axis, default 96; raise for thin parts) · edges soft|sharp
-(sharp keeps real corners: crates, blades, buildings, robots) · ground auto|none ·
-symmetry "x" (critics check it) · budget (triangle budget) · gridSnap (meters, e.g. 1.0 or 2.0:
-critics check modular tile footprints for GridMap/Tilemap) · screenHeight (px the model is tall in
-the game; critics flag details a player cannot see) · ao · rig auto|none.
+(sharp keeps real corners: crates, blades, buildings, robots) · skinning blend|smooth (\`smooth\` runs
+multi-bone heat diffusion across limb/spine joints) · uvMode charts|conformal (\`conformal\` runs LSCM
+harmonic seam unwrapping) · ground auto|none · symmetry "x" · budget · gridSnap · screenHeight · ao · rig auto|none.
 
-## Web, 2.5D & Game Engine Pipelines
+## Retopology, Web, 2.5D & Game Engine Pipelines
+- **Quad Retopology & High-to-Low Baking (\`retopo_scene\`)**: builds a clean quad-dominant low-poly mesh
+  (\`<scene>_quad.obj\`) and bakes the high-res SDF normal, AO, weathering & ORM maps onto conformal LSCM UVs (\`<scene>_retopo.glb\`).
+- **Optional GPU Physical Studio (\`@s1444/clayform/studio\`)**: upgrades Three.js / R3F / Threlte scenes to
+  \`MeshPhysicalMaterial\` (screen-space refractive transmission, clearcoat, sheen, iridescence, 2048px PCF soft shadows & Halton subpixel accumulation).
 - **Web Hero & Canvas Components (\`export_web\`)**: \`format: "svelte" | "threlte" | "react" | "r3f" | "html"\`
-  with \`interaction: "cursor-follow" | "scroll-rotate" | "hover-bounce" | "exploded" | "orbit"\`,
-  IntersectionObserver auto-pause, and \`prefers-reduced-motion\` compliance.
+  with \`interaction: "cursor-follow" | "scroll-rotate" | "hover-bounce" | "exploded" | "orbit"\`.
 - **Playable Game Prefabs (\`export_prefab\`)**: writes \`<slug>.glb\` + Godot 4 \`<slug>.tscn\` + \`<slug>.gd\`
   (\`CharacterBody3D\`/\`RigidBody3D\` synced to planted \`walk_speed\` + \`attach_to_socket\`) or Unity \`Controller.cs\`.
-- **Live Engine Sync & Packs**: \`sync_engine\` writes engine-named collision hulls (\`-convcolonly\`, \`_collider\`,
-  \`UCX_\`) + import sidecars; \`create_asset_pack\` builds multi-asset biome kits sharing one atlas.
-- **2.5D Sprite Sheets (\`bake_spritesheet\`)**: 1/4/8-direction isometric or pixel-art PNG + 2D normal map
-  (\`spritesheet_n.png\`) + Godot 4 \`SpriteFrames\` (\`.tres\`).
-- **Destruction & External Meshes**: \`fracture_scene\` exports \`intact\`, \`damaged\`, and 3D Voronoi \`destroyed\`
-  GLBs; \`rig_imported_mesh\` auto-rigs static \`.glb\`/\`.obj\` meshes; \`generate_part\` bridges local/BYOK 3D generators.
+- **Live Engine Sync & Packs**: \`sync_engine\` writes engine-named collision hulls + sidecars; \`create_asset_pack\` builds multi-asset biome kits.
+- **2.5D Sprite Sheets (\`bake_spritesheet\`)**: 1/4/8-direction isometric or pixel-art PNG + 2D normal map + Godot 4 \`.tres\`.
+- **Destruction & External Meshes**: \`fracture_scene\` exports Voronoi debris GLBs; \`rig_imported_mesh\` auto-rigs static \`.glb\`/\`.obj\` meshes.
 
 ## Layouts
 \`set_layout\` places many scenes or templates together: items with a position, yaw and scale,
-and patterns (row, grid, circle, scatter). \`render_layout\` checks that items do not pass through
-each other; \`export_layout\` writes one GLB.
+patterns (row, grid, circle, scatter), plus \`lights\` and \`cameras\`. \`render_layout\` checks overlaps;
+\`export_layout { instanced: true }\` writes one instanced scene-graph GLB where each distinct mesh is stored once.
 
 ## Tips
 - Recolor with the palette: change \`palette.skin\` once.

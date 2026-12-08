@@ -153,15 +153,39 @@ export type Target = z.infer<typeof Target>;
 
 /* ---------------------------------------------------------------- materials */
 
+export const Weathering = z.strictObject({
+	edgeWear: num.min(0).max(1).optional().describe('0..1 convex curvature wear exposing bright/scuffed edges'),
+	wearColor: Color.optional().describe('edge wear color (default brighter/metallic base)'),
+	wearRoughness: num.min(0).max(1).optional().describe('roughness on worn edges'),
+	wearMetalness: num.min(0).max(1).optional().describe('metalness on worn edges'),
+	cavityDirt: num.min(0).max(1).optional().describe('0..1 dirt/grime accumulated in concave crevices and occluded cavities'),
+	dirtColor: Color.optional().describe('crevice dirt color (default dark earth #2b241e)'),
+	dirtRoughness: num.min(0).max(1).optional().describe('roughness inside dirty crevices (default 0.94)'),
+	moss: num.min(0).max(1).optional().describe('0..1 top-down moss/dust/snow layer on upward-facing normals'),
+	mossColor: Color.optional().describe('top-down layer color (default moss #4a6b34)')
+});
+export type Weathering = z.infer<typeof Weathering>;
+
 export const Material = z.strictObject({
 	color: Color.optional().describe('#rrggbb, #rgb or a palette key; default a warm clay'),
 	roughness: num.min(0).max(1).optional().describe('0 = mirror, 1 = matte (default 0.75)'),
 	metalness: num.min(0).max(1).optional().describe('0 = dielectric (default), 1 = metal'),
 	emissive: Color.optional().describe('glow color'),
 	emissiveStrength: num.min(0).max(20).optional().describe('glow multiplier (default 1; >1 exports KHR_materials_emissive_strength)'),
+	opacity: num.min(0).max(1).optional().describe('alpha opacity 0..1 (default 1; <1 exports glTF alphaMode BLEND)'),
+	transmission: num.min(0).max(1).optional().describe('physical refractive glass/water transmission 0..1 (exports KHR_materials_transmission)'),
+	ior: num.min(1).max(2.6).optional().describe('index of refraction (water 1.333, glass 1.52, crystal 2.15; exports KHR_materials_ior)'),
+	thickness: num.min(0).max(5).optional().describe('volumetric glass/liquid thickness in meters (exports KHR_materials_volume)'),
+	attenuationColor: Color.optional().describe('absorption tint inside volumetric glass/liquid'),
+	clearcoat: num.min(0).max(1).optional().describe('lacquer / car-paint / wet clearcoat layer 0..1 (exports KHR_materials_clearcoat)'),
+	clearcoatRoughness: num.min(0).max(1).optional().describe('roughness of the clearcoat layer 0..1 (default 0.04)'),
+	sheen: num.min(0).max(1).optional().describe('velvet / microfiber grazing sheen 0..1 (exports KHR_materials_sheen)'),
+	sheenColor: Color.optional().describe('sheen tint color'),
+	iridescence: num.min(0).max(1).optional().describe('thin-film soap/visor/crystal iridescence 0..1 (exports KHR_materials_iridescence)'),
+	weathering: Weathering.optional().describe('procedural SDF curvature edge-wear, cavity dirt, and top-down moss/dust'),
 	preset: z
 		.strictObject({
-			kind: z.enum(PRESETS).describe('wood, planks, brick, stone, cobbles, tiles, metal, rust, fabric, leather, grass, bark, marble, sand'),
+			kind: z.enum(PRESETS).describe('wood, planks, brick, stone, cobbles, tiles, metal, rust, fabric, leather, grass, bark, marble, sand, glass, water, chrome, car_paint, velvet, crystal_gem, ceramic'),
 			scale: pos.optional().describe('feature size in meters (a brick, a board, a stone); each kind has a sensible default'),
 			accent: Color.optional().describe('the second colour (mortar, grout, rust, grain); default derived from the base colour'),
 			relief: num.min(0).max(1).optional().describe('how deep the grooves read: crevice shading, and the normal map in textured exports (default 0.6)')
@@ -170,6 +194,43 @@ export const Material = z.strictObject({
 		.describe('a named surface: the colour becomes that material, with its grooves and, in textured exports, its relief and shine')
 });
 export type Material = z.infer<typeof Material>;
+
+export const Decal = z.strictObject({
+	src: z.string().min(1).max(150_000).describe('PNG path, memory asset name, or data:image/png;base64,... projected onto this part'),
+	side: Side.describe('which face of the part to project the image onto (front, top, left, right, back, bottom)'),
+	offset: z.tuple([num.min(-1).max(1), num.min(-1).max(1)]).optional().describe('slide across the face in -1..1'),
+	size: z.union([pos, z.tuple([pos, pos])]).optional().describe('width (or [width, height]) in meters on the surface'),
+	rotation: num.min(-360).max(360).optional().describe('in-plane rotation in degrees'),
+	opacity: num.min(0).max(1).optional().describe('decal opacity 0..1 (default 1)')
+});
+export type Decal = z.infer<typeof Decal>;
+
+export const Fur = z.strictObject({
+	count: z.number().int().min(1).max(4000).describe('number of hair/fur/grass cards or strands sprouted across this part'),
+	length: pos.max(4).describe('strand length in meters'),
+	width: pos.max(1).optional().describe('base ribbon/card width in meters (default 0.18 × length)'),
+	taper: num.min(0).max(1).optional().describe('tip narrowing 0..1 (1 = pointed tip, default 0.85)'),
+	curl: num.min(0).max(3).optional().describe('helical wave/curl amount along each strand (default 0.2)'),
+	gravity: num.min(-2).max(2).optional().describe('downward droop factor (default 0.35; negative bends upward like flames/crests)'),
+	color: Color.optional().describe('root color (default inherits part material color)'),
+	tipColor: Color.optional().describe('tip gradient color (default slightly lighter than root)'),
+	where: z.enum(['up', 'all']).optional().describe('up: top/mane surfaces; all (default): entire part surface'),
+	seed: z.number().int().optional()
+});
+export type Fur = z.infer<typeof Fur>;
+
+export const Wrap = z.strictObject({
+	onto: Id.describe('target part id whose SDF surface this part (or curve array) shrinkwraps onto'),
+	offset: num.min(-1).max(1).optional().describe('clearance above the target surface in meters (default 0 = flush)'),
+	align: z.boolean().optional().describe('rotate the part so its local +Y follows the target surface normal (default true)')
+});
+export type Wrap = z.infer<typeof Wrap>;
+
+export const IkConfig = z.strictObject({
+	pole: Vec3.optional().describe('world-space IK pole target vector steering knee/elbow bend direction (e.g. [0, 0.5, 1] for knees forward)'),
+	twist: num.min(0).max(1).optional().describe('forearm/thigh axial twist distribution 0..1 (default 0.5)')
+});
+export type IkConfig = z.infer<typeof IkConfig>;
 
 export const Pattern = z.strictObject({
 	kind: z.enum(['spots', 'stripes', 'noise', 'gradient']).describe('spots (Worley cells), stripes, noise blotches, gradient along an axis'),
@@ -203,16 +264,25 @@ export const Part = z.strictObject({
 	op: z.enum(['add', 'carve', 'intersect']).optional().describe('add (default) merges, carve cuts away, intersect keeps only the overlap'),
 	only: z.union([Id, z.array(Id).min(1).max(32)]).optional().describe('carve/intersect: cut only these parts (and their mirror twins) instead of everything listed before — a window through one wall, a roof clipped to its own box'),
 	blend: num.min(0).max(1).optional().describe('smooth merge radius in meters with everything before it; 0 = hard seam'),
+	chamfer: num.min(0).max(0.5).optional().describe('hard-surface 45° bevel width in meters along Boolean add/carve/intersect seams'),
+	edges: z.enum(['auto', 'soft', 'sharp']).optional().describe('per-part hard-surface override: sharp keeps crisp CAD corners on this part even when the rest of the character is soft'),
+	creaseAngle: num.min(5).max(120).optional().describe('dihedral angle threshold in degrees for splitting sharp normals on this part (default 40)'),
 	cloth: z
 		.strictObject({
 			pin: z.enum(['left', 'right', 'top', 'bottom']).optional().describe('the edge held still, in the part\'s own frame: a flag at its pole (left, the default for role "flag"), a cape at the shoulders (top, the default otherwise)'),
 			wind: num.min(0).max(30).optional().describe('m/s (default 4): how fast the waves run and how big they get; 0 keeps it still'),
 			amplitude: num.min(0).max(2).optional().describe('meters the free edge swings at most (default a tenth of its length at wind 4)'),
-			wavelength: pos.optional().describe('meters from one crest to the next (default seven tenths of its length)')
+			wavelength: pos.optional().describe('meters from one crest to the next (default seven tenths of its length)'),
+			collide: z.boolean().optional().describe('repel cloth vertices out of the body SDF so capes and skirts drape without clipping (default true)'),
+			gravity: num.min(0).max(5).optional().describe('natural drape sag in meters toward -Y (default 0.04)')
 		})
 		.optional()
-		.describe('flutter: a separate part (a sheet: flag, cape, sail, banner) ripples in every clip, baked as four morph targets'),
+		.describe('flutter & collision drape: a separate part (a sheet: flag, cape, sail, banner) ripples in every clip, baked as morph targets'),
 	curve: num.min(-2).max(2).optional().describe('bend the part along its local X: both ends rise this many meters above the middle (a smiling mouth, an arched brow, a banana); negative drops them'),
+	wrap: Wrap.optional().describe('shrinkwrap this part (or curve array) onto another part\'s SDF surface'),
+	fur: Fur.optional().describe('sprout procedural hair, fur, or grass cards/strands across this part\'s surface'),
+	decals: z.array(Decal).max(16).optional().describe('projected PNG image decals / logos stamped onto this part'),
+	ik: IkConfig.optional().describe('inverse-kinematics pole vector and axial twist settings for limb chains'),
 	material: Material.optional().describe('see Material'),
 	pattern: Pattern.optional().describe('see Pattern'),
 	detail: Detail.optional().describe('see Detail'),
@@ -224,10 +294,13 @@ export const Part = z.strictObject({
 			turn: num.min(-360).max(360).optional().describe('degrees each one turns from the last, around `axis` through the centre of `around`'),
 			axis: z.enum(['x', 'y', 'z']).optional().describe('axis of the turn (default y)'),
 			around: Id.optional().describe('part whose centre the turn goes around (default the part this one attaches to, else the world origin)'),
-			rows: z.strictObject({ count: z.number().int().min(2).max(64), step: Vec3 }).optional().describe('a second direction: the whole row repeated this many times (a grid of windows)')
+			rows: z.strictObject({ count: z.number().int().min(2).max(64), step: Vec3 }).optional().describe('a second direction: the whole row repeated this many times (a grid of windows)'),
+			path: z.array(Vec3).min(2).max(128).optional().describe('3D spline control points [x, y, z] — arrays copies evenly by arc-length along a smooth Catmull-Rom curve (chains, cables, tracks, vines, trim)'),
+			alignPath: z.boolean().optional().describe('orient each copy along the curve\'s parallel-transport tangent frame (default true when path is set)'),
+			closed: z.boolean().optional().describe('close the 3D path into a continuous loop (belts, necklaces, tank treads)')
 		})
 		.optional()
-		.describe('copies of this part and everything on it: window grids, fence posts, stairs, spokes, columns around a tower (ids id.2, id.3 …)'),
+		.describe('copies of this part and everything on it: window grids, fence posts, stairs, spokes, columns, or curve arrays along a 3D path (ids id.2, id.3 …)'),
 	scatter: z
 		.strictObject({
 			on: Id.describe('the part whose surface the copies are spread over'),
@@ -257,11 +330,11 @@ export type Part = z.infer<typeof Part>;
 
 export const Sculpt = z.strictObject({
 	id: Id.describe('unique sculpt id'),
-	kind: z.enum(['inflate', 'dent', 'flatten', 'crease', 'noise']).describe('inflate/dent push out/in, flatten cuts a plane, crease cuts a groove from at to to, noise roughens'),
+	kind: z.enum(['inflate', 'dent', 'flatten', 'crease', 'noise', 'chamfer', 'panel_line']).describe('inflate/dent push out/in, flatten cuts a plane, crease cuts a soft groove, panel_line cuts a crisp hard-surface CAD seam from at to to, chamfer bevels an edge from at to to, noise roughens'),
 	at: Target.optional().describe('where; required except for a global noise'),
-	to: Target.optional().describe('crease end point'),
+	to: Target.optional().describe('crease / panel_line / chamfer end point'),
 	radius: pos.describe('area of influence in meters'),
-	amount: num.min(0).max(1).describe('meters: push for inflate/dent/noise, groove depth for crease, how deep flatten cuts'),
+	amount: num.min(0).max(1).describe('meters: push for inflate/dent/noise, groove depth for crease/panel_line, how deep flatten/chamfer cuts'),
 	normal: Vec3.optional().describe('flatten plane normal; default: the surface normal at `at`'),
 	scale: pos.optional().describe('noise feature size'),
 	mirror: z.boolean().optional().describe('also apply at the mirrored position across X')
@@ -372,9 +445,36 @@ export const Settings = z.strictObject({
 	gridSnap: pos.max(64).optional().describe('modular tile step in meters (e.g. 1 or 2); critics check that the horizontal footprint snaps to multiples of this step for Godot GridMap / Unity Tilemap'),
 	ao: z.boolean().optional().describe('compute ambient occlusion into vertex shading (default true)'),
 	edges: z.enum(['soft', 'sharp']).optional().describe('soft (default) rounds edges to the cell size, good for organic shapes; sharp keeps real corners and edges (crates, blades, buildings, robots)'),
+	skinning: z.enum(['blend', 'smooth']).optional().describe('blend (default): weights within seam blend radius; smooth: heat-diffusion multi-bone skinning across connected limb/spine joints'),
+	uvMode: z.enum(['charts', 'conformal']).optional().describe('charts (default): fast 6-axis planar projection; conformal: harmonic LSCM seam unwrapping for low-distortion curved textures'),
 	rig: z.enum(['auto', 'none']).optional().describe('auto: skeleton from parts when clips exist')
 });
 export type Settings = z.infer<typeof Settings>;
+
+export const SceneLight = z.strictObject({
+	id: Id.describe('light id, exported via KHR_lights_punctual'),
+	type: z.enum(['directional', 'point', 'spot']).describe('punctual light kind'),
+	color: Color.optional().describe('light color (default #ffffff)'),
+	intensity: num.min(0).max(100_000).optional().describe('luminous intensity (candela for point/spot, lux for directional; default 2.5)'),
+	position: Vec3.optional().describe('world position in meters (default [2, 3, 2])'),
+	target: Vec3.optional().describe('world point directional/spot lights aim toward (default [0, 0.5, 0])'),
+	range: pos.optional().describe('cutoff distance in meters for point/spot lights'),
+	innerConeAngle: num.min(0).max(89).optional().describe('spot inner cone half-angle in degrees (default 20)'),
+	outerConeAngle: num.min(1).max(90).optional().describe('spot outer cone half-angle in degrees (default 38)')
+});
+export type SceneLight = z.infer<typeof SceneLight>;
+
+export const SceneCamera = z.strictObject({
+	id: Id.describe('camera id, exported as a glTF camera node'),
+	type: z.enum(['perspective', 'orthographic']).optional().describe('projection mode (default perspective)'),
+	position: Vec3.describe('camera eye position in meters'),
+	target: Vec3.optional().describe('look-at target in meters (default [0, 0.5, 0])'),
+	fov: num.min(5).max(150).optional().describe('vertical field of view in degrees for perspective cameras (default 38)'),
+	zoom: pos.optional().describe('half-height magnification in meters for orthographic cameras (default 1.0)'),
+	near: pos.optional().describe('near clip plane in meters (default 0.01)'),
+	far: pos.optional().describe('far clip plane in meters (default 100)')
+});
+export type SceneCamera = z.infer<typeof SceneCamera>;
 
 export const Scene = z.strictObject({
 	format: z.literal(FORMAT).describe('document version'),
@@ -388,7 +488,9 @@ export const Scene = z.strictObject({
 	sculpts: z.array(Sculpt).max(128).optional().describe('applied in order after all parts'),
 	expressions: z.array(Expression).max(16).optional().describe('faces the model can make, exported as morph targets; clips blink, talk and show them'),
 	clips: z.array(Clip).max(32).optional().describe('animations; the rig is built automatically'),
-	effects: z.array(Effect).max(16).optional().describe('particle effects baked to flipbooks')
+	effects: z.array(Effect).max(16).optional().describe('particle effects baked to flipbooks'),
+	lights: z.array(SceneLight).max(16).optional().describe('punctual lights exported into glTF via KHR_lights_punctual and rendered in beauty / studio views'),
+	cameras: z.array(SceneCamera).max(16).optional().describe('framed glTF cameras exported into the scene graph')
 });
 export type Scene = z.infer<typeof Scene>;
 
@@ -423,8 +525,23 @@ export function integrity(s: Scene): Problem[] {
 		const ref = p.attach?.to ?? p.parent;
 		if (ref && !ids.has(ref)) out.push({ path: `parts[${i}]`, message: `"${p.id}" refers to unknown part "${ref}"` });
 		if (ref === p.id) out.push({ path: `parts[${i}]`, message: `"${p.id}" cannot attach to itself` });
-		for (const c of [p.material?.color, p.material?.emissive, p.pattern?.color])
+		for (const c of [
+			p.material?.color,
+			p.material?.emissive,
+			p.material?.attenuationColor,
+			p.material?.sheenColor,
+			p.material?.weathering?.wearColor,
+			p.material?.weathering?.dirtColor,
+			p.material?.weathering?.mossColor,
+			p.fur?.color,
+			p.fur?.tipColor,
+			p.pattern?.color
+		])
 			if (!colorOk(c)) out.push({ path: `parts[${i}].material`, message: `palette has no color "${c}" — add it to palette or use #rrggbb` });
+		if (p.wrap) {
+			if (!ids.has(p.wrap.onto)) out.push({ path: `parts[${i}].wrap.onto`, message: `"${p.id}" wraps onto unknown part "${p.wrap.onto}"` });
+			else if (p.wrap.onto === p.id) out.push({ path: `parts[${i}].wrap.onto`, message: `"${p.id}" cannot wrap onto itself` });
+		}
 		if (p.shape.type === 'tube' && Array.isArray(p.shape.radius) && p.shape.radius.length !== p.shape.points.length)
 			out.push({ path: `parts[${i}].shape.radius`, message: `tube has ${p.shape.points.length} points but ${p.shape.radius.length} radii` });
 		if (p.repeat?.around && !ids.has(p.repeat.around)) out.push({ path: `parts[${i}].repeat.around`, message: `"${p.id}" turns around unknown part "${p.repeat.around}"` });
@@ -469,7 +586,8 @@ export function integrity(s: Scene): Problem[] {
 		refTarget(sc.at, `sculpts[${i}].at`);
 		refTarget(sc.to, `sculpts[${i}].to`);
 		if (!sc.at && sc.kind !== 'noise') out.push({ path: `sculpts[${i}].at`, message: `${sc.kind} needs "at"` });
-		if (sc.kind === 'crease' && !sc.to) out.push({ path: `sculpts[${i}].to`, message: 'crease needs "to" (end point)' });
+		if ((sc.kind === 'crease' || sc.kind === 'panel_line' || sc.kind === 'chamfer') && !sc.to)
+			out.push({ path: `sculpts[${i}].to`, message: `${sc.kind} needs "to" (end point)` });
 	});
 	const xids = new Set<string>();
 	(s.expressions ?? []).forEach((e, i) => {
@@ -521,6 +639,19 @@ export function integrity(s: Scene): Problem[] {
 		e.colors?.forEach((c) => {
 			if (!colorOk(c)) out.push({ path: `effects[${i}].colors`, message: `palette has no color "${c}"` });
 		});
+	});
+	const lids = new Set<string>();
+	(s.lights ?? []).forEach((l, i) => {
+		if (lids.has(l.id)) out.push({ path: `lights[${i}].id`, message: `duplicate light id "${l.id}"` });
+		lids.add(l.id);
+		if (!colorOk(l.color)) out.push({ path: `lights[${i}].color`, message: `palette has no color "${l.color}"` });
+		if (l.innerConeAngle !== undefined && l.outerConeAngle !== undefined && l.innerConeAngle >= l.outerConeAngle)
+			out.push({ path: `lights[${i}].innerConeAngle`, message: 'innerConeAngle must be smaller than outerConeAngle' });
+	});
+	const camIds = new Set<string>();
+	(s.cameras ?? []).forEach((cam, i) => {
+		if (camIds.has(cam.id)) out.push({ path: `cameras[${i}].id`, message: `duplicate camera id "${cam.id}"` });
+		camIds.add(cam.id);
 	});
 	return out;
 }

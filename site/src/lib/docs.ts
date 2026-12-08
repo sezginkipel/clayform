@@ -40,11 +40,18 @@ export interface Page {
 	source: string;
 }
 
+const unescapeHtml = (s: string) =>
+	s
+		.replace(/&amp;/g, '&')
+		.replace(/&lt;/g, '<')
+		.replace(/&gt;/g, '>')
+		.replace(/&quot;/g, '"')
+		.replace(/&#39;/g, "'");
+
 /** GitHub's heading anchors: lowercase, punctuation dropped, spaces to dashes. */
 function githubSlug(text: string, seen: Map<string, number>): string {
-	const base = text
+	const base = unescapeHtml(text.replace(/<[^>]+>/g, ''))
 		.toLowerCase()
-		.replace(/<[^>]+>/g, '')
 		.replace(/[^\p{L}\p{N}\s_-]/gu, '')
 		.trim()
 		.replace(/\s/g, '-');
@@ -127,10 +134,10 @@ function render(source: string, slug: string, docRelPath: string): Page {
 				const text = this.parser.parseInline(tokens);
 				const id = githubSlug(text, seen);
 				if (depth === 1 && !title) {
-					title = text.replace(/<[^>]+>/g, '');
+					title = unescapeHtml(text.replace(/<[^>]+>/g, ''));
 					return `<h1 id="${id}">${text}</h1>`;
 				}
-				if (depth <= 3) headings.push({ depth, text: text.replace(/<[^>]+>/g, ''), id });
+				if (depth <= 3) headings.push({ depth, text: unescapeHtml(text.replace(/<[^>]+>/g, '')), id });
 				return `<h${depth} id="${id}"><a class="anchor" href="#${id}" aria-hidden="true" tabindex="-1">#</a>${text}</h${depth}>`;
 			},
 			link({ href, title: t, tokens }: Tokens.Link) {
@@ -176,7 +183,7 @@ export const pageBySlug = new Map(pages.map((p) => [p.slug, p]));
 /** The sidebar: reading order, grouped. Anything not listed lands under "More". */
 const GROUPS: { name: string; slugs: string[] }[] = [
 	{ name: 'Start', slugs: ['', 'getting-started', 'concepts', 'mcp-tools'] },
-	{ name: 'Build', slugs: ['critics', 'matching-a-reference', 'layouts', 'animation', 'effects', 'export'] },
+	{ name: 'Build', slugs: ['realism', 'critics', 'matching-a-reference', 'layouts', 'animation', 'effects', 'export'] },
 	{ name: 'Engines & Web', slugs: ['web', 'godot', 'unity', 'unreal'] },
 	{ name: 'Reference', slugs: ['reference', 'templates', 'parts', 'cli-and-library', 'format', 'showcase'] },
 	{ name: 'Inside', slugs: ['architecture', 'faq'] }
@@ -184,6 +191,7 @@ const GROUPS: { name: string; slugs: string[] }[] = [
 
 const SHORT_TITLES: Record<string, string> = {
 	'': 'Overview',
+	realism: 'Hyper-Realism & Retopo',
 	web: 'Web, React & Svelte',
 	godot: 'Godot 4',
 	unity: 'Unity',
