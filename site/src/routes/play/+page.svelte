@@ -18,6 +18,7 @@
 		extractFixes,
 		extractGlbClips,
 		fractureBuild,
+		generateVariants,
 		parseBvh,
 		parseScene,
 		quickCreate,
@@ -29,6 +30,7 @@
 		type MacroKind,
 		type PrefabEngine,
 		type Scene,
+		type VariantThemeId,
 		type WebExportFormat,
 		type WebInteractionPreset
 	} from '../../../../src/browser.js';
@@ -43,14 +45,14 @@
 
 	let { data } = $props();
 
-	let selectedTemplateId = $state('chronograph_watch');
-	let quickPrompt = $state('weathered tactical pilot helmet with glass visor');
+	let selectedTemplateId = $state('knight');
+	let quickPrompt = $state('royal knight with velvet cape and sword');
 	let isRaytracing = $state(false);
 	let sceneJson = $state('');
 	let parseError = $state('');
 	let statusNotice = $state('');
 	let buildState = $state<'idle' | 'loading' | 'success' | 'error'>('idle');
-	let activeClip = $state('');
+	let activeClip = $state('walk');
 	let isPaused = $state(false);
 	let speed = $state(1.0);
 	let showWire = $state(false);
@@ -62,12 +64,16 @@
 	let hyperRealStudio = $state(true);
 	let studioRig = $state<StudioRigPreset>('product_glass');
 
-	type DrawerTab = 'none' | 'web' | 'prefab' | 'retopo' | 'mocap' | 'svg' | 'byok';
+	type DrawerTab = 'none' | 'variants' | 'web' | 'prefab' | 'retopo' | 'mocap' | 'svg' | 'byok';
 	let activeDrawer = $state<DrawerTab>('none');
 
 	// Web Hero Export options
 	let webFormat = $state<WebExportFormat>('svelte');
 	let webInteraction = $state<WebInteractionPreset>('cursor-follow');
+	let webIncludeHotspots = $state(true);
+
+	// Multi-tier Variant Generator options
+	let variantCount = $state(4);
 
 	// Game Engine Prefab options
 	let prefabEngine = $state<PrefabEngine>('godot');
@@ -779,28 +785,74 @@ Frame Time: 0.15
 		}
 	}
 
+	function buildAutoHotspots(scene: Scene) {
+		if (!webIncludeHotspots) return undefined;
+		const visible = scene.parts.filter((p) => !p.hidden && (p.op ?? 'add') === 'add');
+		return visible.slice(0, 2).map((p) => ({
+			part: p.id,
+			label: p.id.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase())
+		}));
+	}
+
 	function downloadWebHero() {
 		if (!currentScene) return;
 		const b = buildScene(currentScene, { resolution: 56 });
+		const hotspots = buildAutoHotspots(currentScene);
 		const out = exportWebComponent(b, {
 			format: webFormat,
 			interaction: webInteraction,
-			clip: activeClip || undefined
+			clip: activeClip || undefined,
+			hotspots
 		});
 		downloadBytes(new TextEncoder().encode(out.code), out.filename, 'text/plain;charset=utf-8');
-		flashStatus(`Exported ${out.filename} (${webInteraction})`);
+		flashStatus(
+			`Exported ${out.filename} (${webInteraction}${out.resolvedHotspots?.length ? `, ${out.resolvedHotspots.length} part hotspots` : ''})`
+		);
 	}
 
 	async function copyWebHero() {
 		if (!currentScene) return;
 		const b = buildScene(currentScene, { resolution: 52 });
+		const hotspots = buildAutoHotspots(currentScene);
 		const out = exportWebComponent(b, {
 			format: webFormat,
 			interaction: webInteraction,
-			clip: activeClip || undefined
+			clip: activeClip || undefined,
+			hotspots
 		});
 		await navigator.clipboard.writeText(out.code);
 		flashStatus(`Copied ${out.filename} code to clipboard`);
+	}
+
+	function previewVariantTheme(theme: VariantThemeId) {
+		if (!currentScene) return;
+		const res = generateVariants(currentScene, {
+			themes: [theme],
+			resolution: 48,
+			renderSheet: false
+		});
+		const entry = res.variants[0];
+		if (!entry) return;
+		pushEdit(entry.scene, `Applied "${entry.title}" (Tier ${entry.tier}) multi-tier variant`);
+	}
+
+	function downloadVariantsBundle() {
+		if (!currentScene) return;
+		const count = Math.max(2, Math.min(8, Math.round(variantCount || 4)));
+		const res = generateVariants(currentScene, {
+			count,
+			resolution: 44,
+			tileSize: 240
+		});
+		const slug = (currentScene.name || 'asset').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+		if (res.contactSheetPng.length) {
+			downloadBytes(res.contactSheetPng, `${slug}-variants-sheet.png`, 'image/png');
+		}
+		const manifest = JSON.stringify(res.manifest, null, 2);
+		setTimeout(() => {
+			downloadBytes(new TextEncoder().encode(manifest), `${slug}-variants.json`, 'application/json');
+		}, 180);
+		flashStatus(`Generated ${res.variants.length} critic-verified variants (${slug}-variants-sheet.png + variants.json)`);
 	}
 
 	function downloadSpriteSheet() {
@@ -1200,18 +1252,18 @@ Frame Time: 0.15
 				activeClip = parsed.clips?.[0]?.id ?? '';
 				compileAndRender(sceneJson);
 			} catch {
-				selectTemplate('chronograph_watch');
+				selectTemplate('knight');
 			}
 		} else if (queryPrompt) {
 			quickPrompt = queryPrompt;
 			runQuickPrompt(queryPrompt);
 		} else if (queryTpl) {
-			selectTemplate(data.templates.some((t) => t.id === queryTpl) ? queryTpl : 'chronograph_watch');
+			selectTemplate(data.templates.some((t) => t.id === queryTpl) ? queryTpl : 'knight');
 		} else if (hash.startsWith('#template=')) {
 			const tid = decodeURIComponent(hash.slice('#template='.length));
-			selectTemplate(data.templates.some((t) => t.id === tid) ? tid : 'chronograph_watch');
+			selectTemplate(data.templates.some((t) => t.id === tid) ? tid : 'knight');
 		} else {
-			selectTemplate('chronograph_watch');
+			selectTemplate('knight');
 		}
 
 		let pointerNX = 0;
@@ -1278,9 +1330,9 @@ Frame Time: 0.15
 		};
 	});
 
-	const pageTitle = '3D Playground — Clayform real-time SDF, SVG-to-3D, Web Hero, R3F, Threlte & Game Prefab Studio';
+	const pageTitle = 'Interactive 3D Agent Studio — Clayform for Game Developers & 3D Websites';
 	const pageDesc =
-		'Zero-install browser 3D studio powered by @s1444/clayform/browser. Build SDF meshes, convert 2D SVGs to 3D, expand 7 parametric macros, bake 8-direction sprite sheets, and export glTF (.glb), Godot (.tscn + .gd), Unity (.cs), Svelte, React, R3F, or Threlte components.';
+		'Zero-install browser 3D studio powered by @s1444/clayform/browser. Test closed-loop AI agent edits, generate multi-tier game variants, convert 2D SVGs to 3D, bake 8-direction sprite sheets, and export Godot (.tscn + .gd), Unity (.cs), Svelte 5, Threlte, Next.js, or React Three Fiber components.';
 </script>
 
 <svelte:head>
@@ -1296,11 +1348,11 @@ Frame Time: 0.15
 <main id="main" class="play-wrap" data-state={buildState}>
 	<header class="play-top">
 		<div>
-			<h1>Interactive Hyper-Real 3D Studio &amp; CPU Path-Tracer</h1>
+			<h1>Interactive 3D Agent Studio — Games &amp; Websites</h1>
 			<p>
-				Powered live by <code>@s1444/clayform/browser</code> + <code>@s1444/clayform/studio</code>: zero-GPU CPU SAH-BVH path-tracing,
-				refractive physical PBR, volumetric SSS, quad retopology &amp; High-to-Low normal baking, BVH/Mixamo MoCap retargeting, and
-				Godot / Unity / R3F / SvelteKit export.
+				Powered live in your browser by <code>@s1444/clayform/browser</code>: inspect the exact Part-ID colors, sockets, colliders, and
+				9 critics your AI coding agent sees, then export playable Godot 4 / Unity prefabs, multi-tier loot &amp; enemy variants, 2.5D
+				sprite sheets, or interactive Svelte 5 / Threlte / Next.js / R3F web heroes.
 			</p>
 		</div>
 		<div class="top-actions">
@@ -1308,38 +1360,11 @@ Frame Time: 0.15
 			<button
 				type="button"
 				class="btn"
-				disabled={isRaytracing}
-				data-agent-action="pathtrace-png"
-				onclick={downloadRaytracedPng}
+				aria-pressed={activeDrawer === 'variants'}
+				data-agent-action="toggle-variants"
+				onclick={() => toggleDrawer('variants')}
 			>
-				{isRaytracing ? 'Ray-Tracing...' : 'Ray-Trace Photo (PNG)'}
-			</button>
-			<button
-				type="button"
-				class="btn"
-				aria-pressed={activeDrawer === 'retopo'}
-				data-agent-action="toggle-retopo"
-				onclick={() => toggleDrawer('retopo')}
-			>
-				Quad Retopo &amp; Bake
-			</button>
-			<button
-				type="button"
-				class="btn"
-				aria-pressed={activeDrawer === 'mocap'}
-				data-agent-action="toggle-mocap"
-				onclick={() => toggleDrawer('mocap')}
-			>
-				Retarget .bvh / .glb
-			</button>
-			<button
-				type="button"
-				class="btn"
-				aria-pressed={activeDrawer === 'web'}
-				data-agent-action="toggle-web-export"
-				onclick={() => toggleDrawer('web')}
-			>
-				Web / R3F / Threlte
+				Multi-Tier Variants
 			</button>
 			<button
 				type="button"
@@ -1353,6 +1378,15 @@ Frame Time: 0.15
 			<button
 				type="button"
 				class="btn"
+				aria-pressed={activeDrawer === 'web'}
+				data-agent-action="toggle-web-export"
+				onclick={() => toggleDrawer('web')}
+			>
+				Web / R3F / Threlte
+			</button>
+			<button
+				type="button"
+				class="btn"
 				aria-pressed={activeDrawer === 'svg'}
 				data-agent-action="toggle-svg-to-3d"
 				onclick={() => toggleDrawer('svg')}
@@ -1361,6 +1395,33 @@ Frame Time: 0.15
 			</button>
 			<button type="button" class="btn" data-agent-action="bake-spritesheet" onclick={downloadSpriteSheet}>
 				2.5D Sprite Sheet
+			</button>
+			<button
+				type="button"
+				class="btn"
+				aria-pressed={activeDrawer === 'mocap'}
+				data-agent-action="toggle-mocap"
+				onclick={() => toggleDrawer('mocap')}
+			>
+				Retarget .bvh / .glb
+			</button>
+			<button
+				type="button"
+				class="btn"
+				aria-pressed={activeDrawer === 'retopo'}
+				data-agent-action="toggle-retopo"
+				onclick={() => toggleDrawer('retopo')}
+			>
+				Quad Retopo &amp; Bake
+			</button>
+			<button
+				type="button"
+				class="btn"
+				disabled={isRaytracing}
+				data-agent-action="pathtrace-png"
+				onclick={downloadRaytracedPng}
+			>
+				{isRaytracing ? 'Rendering PNG...' : 'Studio PNG'}
 			</button>
 			<button type="button" class="btn" data-agent-action="share-url" onclick={shareSceneUrl}>Share Link</button>
 			<button
@@ -1387,13 +1448,52 @@ Frame Time: 0.15
 			id="quick-prompt-input"
 			type="text"
 			bind:value={quickPrompt}
-			placeholder='Try: "cobalt glass potion bottle", "weathered cyberpunk robot", "royal knight with velvet cape and fur", "gold lightning 3D SaaS icon"'
+			placeholder='Try: "armored goblin scout with spear", "cyberpunk mech boss", "emerald loot chest", "gold lightning 3D SaaS icon"'
 		/>
 		<button type="submit" class="btn primary" data-agent-action="quick-create">Generate 3D</button>
 	</form>
 
 	{#if statusNotice}
 		<div class="notice" role="status" aria-live="polite">{statusNotice}</div>
+	{/if}
+
+	{#if activeDrawer === 'variants'}
+		<section class="byok-panel" aria-label="Multi-Tier Game and Web Variant Generator">
+			<div class="byok-head">
+				<h2>One-Call Multi-Tier Game &amp; Web Variant Generator (<code>generate_variants</code>)</h2>
+				<span class="badge">Critic-Verified · Optional 1-Draw-Call Atlas</span>
+			</div>
+			<p>
+				Derive 2–8 accessible, distinct loot/enemy rarity tiers or A/B web colorways from any character, prop, or 3D icon in a single
+				call — complete with a side-by-side contact sheet PNG and <code>variants.json</code> manifest.
+			</p>
+			<div class="byok-grid">
+				<label>
+					<span>Batch Size (2–8 Tiers)</span>
+					<input type="number" min="2" max="8" step="1" bind:value={variantCount} />
+				</label>
+				<div style="grid-column: span 2;">
+					<span style="display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px;">
+						Live 1-Click Tier Preview on Current Asset
+					</span>
+					<div style="display: flex; flex-wrap: wrap; gap: 6px;">
+						<button type="button" class="chip" onclick={() => previewVariantTheme('common')}>Common Iron</button>
+						<button type="button" class="chip" onclick={() => previewVariantTheme('frost')}>Frostborn (Rare)</button>
+						<button type="button" class="chip" onclick={() => previewVariantTheme('ember')}>Emberforge (Rare)</button>
+						<button type="button" class="chip" onclick={() => previewVariantTheme('emerald')}>Venomwood (Uncommon)</button>
+						<button type="button" class="chip" onclick={() => previewVariantTheme('arcane')}>Arcane Void (Epic)</button>
+						<button type="button" class="chip" onclick={() => previewVariantTheme('obsidian')}>Obsidian Shadow (Epic)</button>
+						<button type="button" class="chip" onclick={() => previewVariantTheme('royal')}>Royal Sun (Legendary)</button>
+						<button type="button" class="chip" onclick={() => previewVariantTheme('cyber')}>Neon Synth (Mythic)</button>
+					</div>
+				</div>
+			</div>
+			<div class="byok-foot">
+				<button type="button" class="btn primary" data-agent-action="download-variants" onclick={downloadVariantsBundle}>
+					Generate &amp; Download {variantCount}-Variant Sheet (.png + variants.json)
+				</button>
+			</div>
+		</section>
 	{/if}
 
 	{#if activeDrawer === 'retopo'}
@@ -1477,12 +1577,12 @@ Frame Time: 0.15
 		<section class="byok-panel" aria-label="Export Interactive Web Component">
 			<div class="byok-head">
 				<h2>Export Interactive 3D Hero Component (<code>export_web</code>)</h2>
-				<span class="badge">Zero Runtime Server Cost · CWV Ready</span>
+				<span class="badge">Scroll-Story · Part Hotspots · Zero Server Cost</span>
 			</div>
 			<p>
 				Generate a drop-in Svelte 5, Threlte, React / Next.js (<code>'use client'</code>), React Three Fiber, or Custom Element HTML
-				snippet with embedded <code>.glb</code>, <code>IntersectionObserver</code> auto-pause, and <code>prefers-reduced-motion</code>
-				support.
+				snippet with embedded <code>.glb</code>, part-anchored 3D HTML callout hotspots, <code>IntersectionObserver</code> auto-pause, and
+				<code>prefers-reduced-motion</code> support.
 			</p>
 			<div class="byok-grid">
 				<label>
@@ -1499,11 +1599,19 @@ Frame Time: 0.15
 					<span>Hero Interaction Preset</span>
 					<select bind:value={webInteraction}>
 						<option value="cursor-follow">Cursor Follow (Smooth Tilt)</option>
+						<option value="scroll-story">Scroll-Story Keyframes (360° + Zoom + Explode)</option>
 						<option value="scroll-rotate">Scroll Turntable (360° on Scroll)</option>
 						<option value="hover-bounce">Hover Bounce + Gentle Spin</option>
 						<option value="exploded">Exploded Parts View (Hover / Scroll)</option>
 						<option value="orbit">Continuous Turntable</option>
 					</select>
+				</label>
+				<label>
+					<span>Part-Anchored HTML Callout Hotspots</span>
+					<div class="inline-inputs" style="align-items: center; min-height: 38px;">
+						<input type="checkbox" bind:checked={webIncludeHotspots} style="width: 18px; height: 18px;" />
+						<span style="font-size: 13px; color: var(--fg);">Auto-anchor HTML badges to semantic Part IDs</span>
+					</div>
 				</label>
 			</div>
 			<div class="byok-foot">
@@ -1675,24 +1783,24 @@ Frame Time: 0.15
 			</div>
 
 			<div class="presets-bar">
-				<span class="preset-label">Photoreal Studio:</span>
-				<button type="button" class="chip" data-agent-action="tpl-watch" onclick={() => selectTemplate('chronograph_watch', true)}>
-					Chronograph Watch
+				<span class="preset-label">Agent Workflows:</span>
+				<button type="button" class="chip" data-agent-action="tpl-knight" onclick={() => selectTemplate('knight', true)}>
+					Knight + Socket
 				</button>
-				<button type="button" class="chip" data-agent-action="tpl-camera" onclick={() => selectTemplate('vintage_camera', true)}>
-					Rangefinder Camera
+				<button type="button" class="chip" data-agent-action="tpl-dragon" onclick={() => selectTemplate('dragon', true)}>
+					Boss Dragon
 				</button>
-				<button type="button" class="chip" data-agent-action="tpl-decanter" onclick={() => selectTemplate('crystal_decanter', true)}>
-					Crystal Decanter
+				<button type="button" class="chip" data-agent-action="tpl-mech" onclick={() => selectTemplate('robot_mech', true)}>
+					Robot Mech
 				</button>
-				<button type="button" class="chip" data-agent-action="tpl-helmet" onclick={() => selectTemplate('tactical_helmet', true)}>
-					Tactical Helmet
+				<button type="button" class="chip" data-agent-action="tpl-chest" onclick={() => selectTemplate('chest', true)}>
+					Loot Chest
 				</button>
-				<button type="button" class="chip" data-agent-action="tpl-jade" onclick={() => selectTemplate('jade_guardian', true)}>
-					Jade Guardian (SSS)
+				<button type="button" class="chip" data-agent-action="tpl-web-icon" onclick={() => insertMacro('ui_3d_icon')}>
+					3D Web Icon
 				</button>
-				<button type="button" class="chip" data-agent-action="tpl-headphones" onclick={() => selectTemplate('studio_headphones', true)}>
-					Planar Headphones
+				<button type="button" class="chip" data-agent-action="tpl-biome" onclick={() => insertMacro('biome_tile')}>
+					Biome Tile
 				</button>
 			</div>
 

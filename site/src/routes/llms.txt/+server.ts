@@ -25,28 +25,25 @@ Clayform is an open-source (Apache-2.0) Node.js library, CLI, and Model Context 
 
 ## Quick Facts & Install
 
-- **Install MCP Server (36 Tools)**: \`${INSTALL}\`
-- **Zero-GPU CPU BVH Path-Tracer CLI**: \`npx -y @s1444/clayform pathtrace chronograph_watch -o watch.png --size 768 --samples 6\`
-- **One-Command Runnable Starter Project (R3F / SvelteKit / Godot 4 / Unity)**: \`npx -y @s1444/clayform init-project --stack r3f --template chronograph_watch -o ./my-3d-app\`
-- **One-Shot Prompt-to-3D CLI (Zero API Cost)**: \`npx -y @s1444/clayform create "weathered tactical pilot helmet with glass visor" -o helmet.glb\`
-- **10-Second Showcase Demo**: \`npx -y @s1444/clayform demo\`
-- **One-Command Agent Rules (Cursor / Claude / VS Code / Windsurf)**: \`npx -y @s1444/clayform init-agent --stack godot|unity|sveltekit|nextjs\`
-- **Browser & Edge SDK (Zero-GPU, includes CPU Path-Tracer)**: \`import { renderPathtraced, quickCreate, buildScene, exportGlb, bakeHighToLow, parseBvh, retargetToScene, createStarterProject } from '@s1444/clayform/browser'\`
-- **Optional GPU Physical Studio SDK**: \`import { upgradeToHyperRealMaterials, createStudioSoftboxEnvTexture, applyStudioLighting, configureHyperRealRenderer } from '@s1444/clayform/studio'\`
-- **Quad Retopo & High-to-Low Normal Bake**: \`npx -y @s1444/clayform retopo knight -o knight_low.glb --res 36 --high 112 --texture 1024\`
-- **BVH MoCap & Mixamo GLB Animation Retargeting**: \`npx -y @s1444/clayform retarget knight dance.bvh -o knight_dance.glb --clip-id dance\`
+- **Install MCP Server (38 Tools)**: \`${INSTALL}\`
+- **Auto-Detect Repo & Configure All IDEs (Cursor / Claude / VS Code / Windsurf)**: \`npx -y @s1444/clayform init-agent\`
+- **Scan Repo Framework & Recommended Export Path**: \`npx -y @s1444/clayform scan\`
+- **One-Shot Prompt-to-3D CLI ($0 API Cost)**: \`npx -y @s1444/clayform create "medieval knight with cape and sword" -o knight.glb\`
+- **1-Call Multi-Tier Game/Web Variants + 1-Draw-Call Atlas**: \`npx -y @s1444/clayform variants chest --count 4 --atlas 1024 -o ./loot-chests\`
+- **Playable Godot 4 (.tscn + .gd) & Unity (Controller.cs) Prefabs**: \`npx -y @s1444/clayform prefab knight -o ./actors/knight --engine godot\`
+- **Interactive 3D Web Hero (Svelte 5 / Threlte / Next.js / R3F / HTML + Scroll-Story & Part Hotspots)**: \`npx -y @s1444/clayform web robot -o RobotHero.svelte --interaction scroll-story\`
+- **2D SVG Brand Logo → Beveled 3D Mesh**: \`npx -y @s1444/clayform svg logo.svg -o logo.glb --depth 0.08\`
+- **8-Direction 2.5D Pixel-Art Sprite Sheet + Normal Map + Godot .tres**: \`npx -y @s1444/clayform spritesheet dragon --directions 8 --pixel-art\`
+- **One-Command Runnable Starter Project (Godot 4 / Unity / R3F / SvelteKit)**: \`npx -y @s1444/clayform init-project --stack godot -o ./my-game\`
+- **Browser & Edge SDK (Zero-GPU)**: \`import { quickCreate, generateVariants, exportWebComponent, exportPrefab, buildScene, exportGlb } from '@s1444/clayform/browser'\`
 - **Interactive 3D Browser Studio (53 Templates)**: ${SITE_URL}/play
 - **Stateless Edge Agent & MCP JSON-RPC 2.0 API**: ${SITE_URL}/api/agent
 - **OpenAPI 3.1 Specification**: ${SITE_URL}/openapi.json
-- **Benchmarks, Token Efficiency & 11-Pillar Parity Matrix**: ${SITE_URL}/benchmark
-- **Playable Godot 4 / Unity Prefabs**: \`npx -y @s1444/clayform prefab knight -o ./actors/knight --engine godot\`
-- **Live Engine Sync**: \`npx -y @s1444/clayform sync knight ./my-godot-game --engine godot --watch\`
-- **2.5D Isometric Sprite + Normal Map Baker**: \`npx -y @s1444/clayform spritesheet knight --directions 8 --pixel-art\`
-- **Web Hero Export (Svelte 5 / Threlte / React / R3F / HTML)**: \`npx -y @s1444/clayform web chronograph_watch -o WatchHero.svelte --interaction cursor-follow\`
+- **Token Savings Benchmark (~78% Fewer Tokens vs Blender bpy)**: ${SITE_URL}/benchmark
 - **npm Package**: ${NPM}
 - **GitHub Repository**: ${REPO}
 - **Full LLM Corpus**: ${SITE_URL}/llms-full.txt
-- **Supported Targets**: Godot 4 (.tscn + .gd + SpriteFrames), Unity (Humanoid + Controller.cs), Unreal Engine 5, Blender (4-vertex Quad .obj + glTF 2.0 KHR_materials_*), SvelteKit, Threlte, Next.js/React, React Three Fiber, three.js
+- **Supported Targets**: Godot 4 (.tscn + .gd + SpriteFrames), Unity (Humanoid + Controller.cs), Unreal Engine 5, SvelteKit, Threlte, Next.js/React, React Three Fiber, Astro, three.js
 
 ${sections}
 `;

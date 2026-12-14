@@ -46,7 +46,9 @@ import { MACROS } from '../macros.js';
 import { quickCreate } from '../quick.js';
 import { renderPathtraced, type StudioEnvPreset } from '../render/pathtrace.js';
 import { createStarterProject, type StarterStack } from '../starter.js';
-import { exportWebComponent, type WebExportFormat, type WebInteractionPreset } from '../export/web.js';
+import { generateVariants, type VariantThemeId } from '../variants.js';
+import { scanProjectContext } from '../project-scan.js';
+import { exportWebComponent, type WebExportFormat, type WebHotspot, type WebInteractionPreset, type WebScrollStage } from '../export/web.js';
 import { exportPrefab, type PrefabEngine, type PrefabKind } from '../export/prefab.js';
 import { bakeSpriteSheet, type SpriteDirections } from '../export/spritesheet.js';
 import { generateDamageStates } from '../fracture.js';
@@ -637,6 +639,8 @@ export class Tools {
 		scene: string;
 		format?: WebExportFormat;
 		interaction?: WebInteractionPreset;
+		hotspots?: WebHotspot[];
+		scroll_stages?: WebScrollStage[];
 		component_name?: string;
 		clip?: string;
 		background?: string;
@@ -653,6 +657,8 @@ export class Tools {
 			const res = exportWebComponent(simplified, {
 				format: args.format ?? 'html',
 				interaction: args.interaction ?? 'cursor-follow',
+				hotspots: args.hotspots,
+				scrollStages: args.scroll_stages,
 				componentName: args.component_name,
 				clip: args.clip,
 				background: args.background,
@@ -670,10 +676,13 @@ export class Tools {
 				const glbOut = out.replace(/\.(threlte\.svelte|r3f\.tsx|svelte|tsx|html)$/i, '.glb');
 				writeFileSync(glbOut, res.glbBytes);
 			}
+			const hsNote = res.resolvedHotspots.length
+				? ` · ${res.resolvedHotspots.length} part-anchored hotspots (${res.resolvedHotspots.map((h) => h.part).join(', ')})`
+				: '';
 			return {
 				content: [
 					text(
-						`exported ${res.format.toUpperCase()} interactive 3D hero component → ${out} (${(res.code.length / 1024).toFixed(1)} KB, interaction: ${args.interaction ?? 'cursor-follow'})`
+						`exported ${res.format.toUpperCase()} interactive 3D hero component → ${out} (${(res.code.length / 1024).toFixed(1)} KB, interaction: ${args.interaction ?? 'cursor-follow'}${hsNote})`
 					)
 				]
 			};
@@ -1035,6 +1044,67 @@ export class Tools {
 			return {
 				content: [
 					text(`Scaffolded ${res.stack} starter project "${res.projectName}" (${res.files.length} files) in ${outDir}\n${res.nextSteps.map((s) => `→ ${s}`).join('\n')}`)
+				]
+			};
+		});
+	}
+
+	generateVariantsTool(args: {
+		scene: string;
+		count?: number;
+		themes?: VariantThemeId[];
+		shared_atlas?: number;
+		dir?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const baseScene = TEMPLATES.find((t) => t.id === args.scene)?.scene ?? this.ws.get(args.scene);
+			const batch = generateVariants(baseScene, {
+				count: args.count,
+				themes: args.themes,
+				sharedAtlasSize: args.shared_atlas,
+				slug: args.scene
+			});
+			const outDir = args.dir ? userPath(args.dir) : resolve(`${this.ws.exportsDir()}/${batch.slug}-variants`);
+			mkdirSync(outDir, { recursive: true });
+			for (const v of batch.variants) {
+				writeFileSync(resolve(outDir, v.sceneFilename), `${JSON.stringify(v.scene, null, 2)}\n`, 'utf8');
+				writeFileSync(resolve(outDir, v.glbFilename), v.glb);
+			}
+			if (batch.kit) {
+				writeFileSync(resolve(outDir, 'atlas.png'), batch.kit.atlas.png);
+				for (const item of batch.kit.files) {
+					writeFileSync(resolve(outDir, `${item.name}_kit.glb`), item.result.glb);
+				}
+			}
+			writeFileSync(resolve(outDir, 'variants.json'), `${JSON.stringify(batch.manifest, null, 2)}\n`, 'utf8');
+			writeFileSync(resolve(outDir, 'variants_sheet.png'), batch.contactSheetPng);
+
+			const blocks: Content[] = [png(batch.contactSheetPng)];
+			if (batch.kit) blocks.push(png(batch.kit.atlas.png));
+			blocks.push(
+				text(
+					`generated ${batch.variants.length} critic-verified variants for "${args.scene}" → ${outDir}\n` +
+						batch.variants.map((v) => `• ${v.glbFilename} (${v.title} · Tier ${v.tier} · ${v.triangles.toLocaleString('en')} tris)`).join('\n') +
+						`\nmanifest: variants.json${batch.kit ? ' · 1-draw-call shared atlas: atlas.png' : ''}`
+				)
+			);
+			return { content: blocks };
+		});
+	}
+
+	scanProjectTool(args: { dir?: string }): Promise<Result> {
+		return wrap(async () => {
+			const targetDir = args.dir ? userPath(args.dir) : this.ws.dir;
+			const info = scanProjectContext(targetDir);
+			return {
+				content: [
+					text(
+						`Detected stack: ${info.frameworkLabel} (${info.detectedFramework})\n` +
+							`Recommended asset dir: ${info.recommendedAssetDir}\n` +
+							`Recommended tool & format: ${info.recommendedExportTool} → ${info.recommendedFormat}\n` +
+							`Suggested triangle budget: ~${info.triangleBudgetHint} tris\n` +
+							`Workflow:\n${info.agentRecipe.map((r, i) => `${i + 1}. ${r}`).join('\n')}`
+					)
 				]
 			};
 		});

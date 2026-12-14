@@ -672,12 +672,18 @@ async function main() {
 		}
 		case 'init-agent': {
 			const { generateAgentConfigs } = await import('./init-agent.js');
+			const { scanProjectContext } = await import('./project-scan.js');
 			const { mkdirSync } = await import('node:fs');
 			const { dirname, join } = await import('node:path');
 			const rootDir = flags.get('dir') ?? '.';
+			const detected = scanProjectContext(rootDir);
+			const chosenStack = (flags.get('stack') ?? detected.initAgentStack) as any;
+			if (!flags.has('stack') && detected.detectedFramework !== 'generic') {
+				console.log(`auto-detected ${detected.frameworkLabel} → configuring agent rules for "${chosenStack}"`);
+			}
 			const files = generateAgentConfigs({
 				target: (flags.get('target') ?? 'all') as any,
-				stack: (flags.get('stack') ?? 'generic') as any
+				stack: chosenStack
 			});
 			for (const f of files) {
 				const dst = join(rootDir, f.relativePath);
@@ -685,6 +691,49 @@ async function main() {
 				writeFileSync(dst, f.content, 'utf8');
 				console.log(`wrote ${dst}`);
 			}
+			return;
+		}
+		case 'scan': {
+			const { scanProjectContext } = await import('./project-scan.js');
+			const info = scanProjectContext(pos[0] ?? flags.get('dir') ?? '.');
+			console.log(`Detected stack : ${info.frameworkLabel} (${info.detectedFramework})`);
+			console.log(`Asset folder   : ${info.recommendedAssetDir}`);
+			console.log(`Export format  : ${info.recommendedFormat}`);
+			console.log(`Recommended MCP: ${info.recommendedExportTool} (budget ~${info.triangleBudgetHint} tris)`);
+			for (const step of info.agentRecipe) console.log(`  → ${step}`);
+			return;
+		}
+		case 'variants': {
+			const { generateVariants } = await import('./variants.js');
+			const { mkdirSync } = await import('node:fs');
+			const { join } = await import('node:path');
+			if (!pos[0]) die('usage: clayform variants <scene|template> [--count 4] [--themes common,frost,ember,arcane] [--atlas 1024] [-o ./variants]');
+			const sceneDoc = loadSceneSoft(pos[0]);
+			const themes = flags.get('themes')?.split(',').map((s) => s.trim()).filter(Boolean) as any;
+			const count = flags.has('count') ? Number(flags.get('count')) : 4;
+			const sharedAtlasSize = flags.has('atlas') ? Number(flags.get('atlas')) : undefined;
+			const dir = flags.get('out') ?? `./${stem(pos[0])}-variants`;
+			mkdirSync(dir, { recursive: true });
+			const batch = generateVariants(sceneDoc, {
+				count,
+				themes,
+				sharedAtlasSize,
+				slug: stem(pos[0])
+			});
+			for (const v of batch.variants) {
+				writeFileSync(join(dir, v.sceneFilename), JSON.stringify(v.scene, null, 2) + '\n', 'utf8');
+				writeFileSync(join(dir, v.glbFilename), v.glb);
+			}
+			if (batch.kit) {
+				writeFileSync(join(dir, 'atlas.png'), batch.kit.atlas.png);
+				for (const item of batch.kit.files) {
+					writeFileSync(join(dir, `${item.name}_kit.glb`), item.result.glb);
+				}
+			}
+			writeFileSync(join(dir, 'variants.json'), JSON.stringify(batch.manifest, null, 2) + '\n', 'utf8');
+			writeFileSync(join(dir, 'variants_sheet.png'), batch.contactSheetPng);
+			console.log(`generated ${batch.variants.length} critic-verified variants (${batch.variants.map((v) => v.theme).join(', ')}) → ${dir}/`);
+			console.log(`  → variants_sheet.png (${batch.contactSheetWidth}×${batch.contactSheetHeight}) + variants.json${batch.kit ? ' + shared 1-draw-call atlas.png' : ''}`);
 			return;
 		}
 		case 'create': {
@@ -712,27 +761,44 @@ async function main() {
 			return;
 		}
 		case 'demo': {
-			const { renderPathtraced } = await import('./render/pathtrace.js');
+			const { exportPrefab } = await import('./export/prefab.js');
+			const { exportWebComponent } = await import('./export/web.js');
+			const { generateVariants } = await import('./variants.js');
+			const { quickCreate } = await import('./quick.js');
 			const { mkdirSync } = await import('node:fs');
 			const { join } = await import('node:path');
 			const dir = flags.get('out') ?? './clayform-demo';
 			mkdirSync(dir, { recursive: true });
-			const demos = [
-				{ id: 'chronograph_watch', env: 'dramatic_dark' as const },
-				{ id: 'vintage_camera', env: 'studio' as const },
-				{ id: 'crystal_decanter', env: 'dramatic_dark' as const }
-			];
-			for (const item of demos) {
-				const sceneDoc = loadSceneSoft(item.id);
-				const b = await simplifyBuild(await buildSceneAsync(sceneDoc));
-				const glb = exportGlb(b, { rig: true }).glb;
-				const shot = renderPathtraced(b, { width: 512, height: 512, samples: 4, env: item.env }).png;
-				writeFileSync(join(dir, `${item.id}.clay.json`), JSON.stringify(sceneDoc, null, 2) + '\n', 'utf8');
-				writeFileSync(join(dir, `${item.id}.glb`), glb);
-				writeFileSync(join(dir, `${item.id}.png`), shot);
-				console.log(`✓ ${item.id}: ${(glb.byteLength / 1024).toFixed(1)} KB GLB + 512px CPU ray-traced studio PNG`);
+
+			// 1. Playable Game Character Prefab (Godot 4 .glb + .tscn + .gd)
+			const knight = loadSceneSoft('knight');
+			const knightBuild = await simplifyBuild(await buildSceneAsync(knight));
+			const prefab = exportPrefab(knightBuild, { engine: 'godot', slug: 'knight' });
+			for (const f of prefab.files) {
+				const outPath = join(dir, f.filename);
+				if (typeof f.content === 'string') writeFileSync(outPath, f.content, 'utf8');
+				else writeFileSync(outPath, f.content);
 			}
-			console.log(`\nHyper-real demo bundle ready in ${dir}/\nTip: open any model with "npx @s1444/clayform view ${join(dir, 'chronograph_watch.glb')}" or try https://clayform.sadelabs.site/play`);
+			console.log(`✓ Game Prefab: knight.glb + knight.tscn + knight.gd (walkSpeed ${prefab.walkSpeed} m/s, sockets: ${prefab.sockets.join(', ')})`);
+
+			// 2. 4-Tier Loot Variants + Contact Sheet PNG
+			const chestVars = generateVariants(loadSceneSoft('chest'), { count: 4, slug: 'loot_chest' });
+			writeFileSync(join(dir, 'loot_variants.png'), chestVars.contactSheetPng);
+			writeFileSync(join(dir, 'loot_variants.json'), JSON.stringify(chestVars.manifest, null, 2) + '\n', 'utf8');
+			console.log(`✓ 4 Game Variants: loot_variants.png + loot_variants.json (${chestVars.variants.map((v) => v.theme).join(', ')})`);
+
+			// 3. Interactive 3D Web Hero Component (single-file HTML with cursor-follow + part hotspots)
+			const iconScene = quickCreate('gold lightning 3D SaaS icon').scene;
+			const iconBuild = await simplifyBuild(await buildSceneAsync(iconScene));
+			const webHero = exportWebComponent(iconBuild, {
+				format: 'html',
+				interaction: 'cursor-follow',
+				hotspots: [{ part: iconScene.parts[0]?.id ?? 'base', label: 'Zero-Backend 3D Hero' }]
+			});
+			writeFileSync(join(dir, 'hero-3d.html'), webHero.code, 'utf8');
+			console.log(`✓ 3D Web Hero: hero-3d.html (${(webHero.code.length / 1024).toFixed(1)} KB drop-in interactive Custom Element)`);
+
+			console.log(`\nAgent × Game × Web demo bundle ready in ${dir}/\nTip: open hero-3d.html in any browser, or run "npx @s1444/clayform view ${join(dir, 'knight.glb')}"`);
 			return;
 		}
 		case 'pathtrace': {
@@ -766,7 +832,7 @@ async function main() {
 			const { dirname, join } = await import('node:path');
 			const stack = (flags.get('stack') ?? pos[0] ?? 'r3f') as any;
 			if (!['godot', 'unity', 'r3f', 'sveltekit'].includes(stack)) {
-				die('usage: clayform init-project [--stack godot|unity|r3f|sveltekit] [--template chronograph_watch] [-o ./my-3d-app]');
+				die('usage: clayform init-project [--stack godot|unity|r3f|sveltekit] [--template knight] [-o ./my-3d-app]');
 			}
 			const dir = flags.get('out') ?? `./clayform-${stack}-starter`;
 			const res = await createStarterProject({
@@ -793,16 +859,17 @@ async function main() {
 			console.log(VERSION);
 			return;
 		default:
-			console.log(`clayform ${VERSION} — agent-native hyper-real 3D workshop & ray-tracer
+			console.log(`clayform ${VERSION} — agent-native 3D workshop & MCP server for games and websites
 
-  clayform pathtrace <scene|template> [-o out.png] [--size 768] [--samples 4] [--env studio|dramatic_dark|sunset|cyber_neon]
+  clayform mcp [--workspace dir]        start the MCP server (stdio) for Claude Code, Cursor, VS Code, Windsurf
+  clayform init-agent [--target cursor|claude|vscode|windsurf|all] [--stack godot|unity|unreal|sveltekit|nextjs|threejs]
+                                        auto-detects your repo stack and writes MCP + agent rule files
+  clayform scan [dir]                   detect repo engine/framework and print recommended 3D export recipe
   clayform create "<prompt>" [-o out.glb|out.clay.json] [--preview out.png]   instant zero-cost prompt-to-3D asset
-  clayform demo [-o ./clayform-demo]    generate 3 ray-traced hyper-real GLBs + studio PNGs in seconds
-  clayform init-project [--stack godot|unity|r3f|sveltekit] [--template chronograph_watch] [-o ./my-3d-app]
-  clayform mcp [--workspace dir]        start the MCP server (stdio)
-  clayform serve [--port 8787] [--host 127.0.0.1] [--token T] [--workspace dir] [--max-sessions 16] [--idle 30] [--keep]
-                                        MCP over streamable HTTP, a sandboxed workspace per session
-  clayform init-agent [--target cursor|claude|vscode|windsurf|agents-md|mcp-json|all] [--stack godot|unity|unreal|sveltekit|nextjs|threejs]
+  clayform variants <scene|template> [--count 4] [--themes common,frost,ember,arcane] [--atlas 1024] [-o ./variants]
+                                        generate multi-tier game/web variants + contact sheet + variants.json
+  clayform demo [-o ./clayform-demo]    generate a Godot prefab + 4 loot variants + interactive 3D web hero in seconds
+  clayform init-project [--stack godot|unity|r3f|sveltekit] [--template knight] [-o ./my-3d-app]
   clayform templates                    list all 53 templates (including 6 hyper-real studio assets)
   clayform macros                       list parametric macro builders (building, vehicle, foliage, weapon, modular_wall, biome_tile, ui_3d_icon)
   clayform new <template> [-o file]     write a template as a .clay.json

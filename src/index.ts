@@ -37,7 +37,18 @@ export { readGlb, readObj, loadTriMesh, type TriMesh } from './core/meshload.js'
 export { extractFixes } from './critic/critics.js';
 export { svgToParts, parseSvgContours, parsePathD, type SvgTo3DOptions } from './svg.js';
 export { expandMacro, MACROS, type MacroKind, type MacroDescriptor, type MacroExpansion } from './macros.js';
-export { exportWebComponent, type WebExportFormat, type WebInteractionPreset, type WebExportOptions, type WebExportResult } from './export/web.js';
+export {
+	exportWebComponent,
+	resolveWebHotspots,
+	DEFAULT_SCROLL_STAGES,
+	type WebExportFormat,
+	type WebInteractionPreset,
+	type WebHotspot,
+	type WebScrollStage,
+	type ResolvedWebHotspot,
+	type WebExportOptions,
+	type WebExportResult
+} from './export/web.js';
 export { exportPrefab, type PrefabEngine, type PrefabKind, type PrefabExportOptions, type PrefabExportResult, type PrefabFile } from './export/prefab.js';
 export { bakeSpriteSheet, type SpriteSheetOptions, type SpriteSheetResult, type SpriteDirections, type SpriteFrameMeta } from './export/spritesheet.js';
 export { damagedScene, fractureBuild, generateDamageStates, type DamageOptions, type DamageStatesResult } from './fracture.js';
@@ -45,6 +56,18 @@ export { rigImportedMesh, type AutoRigOptions, type AutoRigArchetype } from './a
 export { renderPathtraced, type PathtraceOptions, type StudioEnvPreset } from './render/pathtrace.js';
 export { HYPERREAL_TEMPLATES } from './templates/hyperreal.js';
 export { quickCreate, type QuickCreateOptions, type QuickCreateResult } from './quick.js';
+export {
+	generateVariants,
+	VARIANT_THEMES,
+	DEFAULT_VARIANT_ORDER,
+	type VariantThemeId,
+	type VariantThemeSpec,
+	type VariantOptions,
+	type VariantItem,
+	type VariantManifestEntry,
+	type VariantBatchResult
+} from './variants.js';
+export { scanProjectContext, type DetectedFramework, type ProjectScanResult } from './project-scan.js';
 export { createStarterProject, type StarterStack, type StarterProjectOptions, type StarterProjectResult, type StarterFile } from './starter.js';
 export { generateAgentConfigs, type AgentTarget, type ProjectStack, type AgentConfigFile } from './init-agent.js';
 export { VERSION } from './version.js';

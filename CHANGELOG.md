@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.21.0 — 2026-12-15
+
+Agent-native workflow automation for AI coding agents, game developers, and 3D website builders: automatic repo stack detection (`scan_project`), 1-call multi-tier variant & 1-draw-call atlas generation (`generate_variants`), scroll-story & part-anchored HTML hotspots for 3D web heroes (`export_web`), and an Agent × Game × Web landing page & studio experience:
+
+- **One-Call Multi-Tier Game & Web Variants (`generateVariants`, `generate_variants` MCP tool, `clayform variants`)**: deterministically derives `2..8` critic-verified variants (`common`, `frost`, `ember`, `arcane`, `emerald`, `royal`, `obsidian`, `cyber`) from any template or workspace scene with accessible high-contrast palettes, tier scale/glow progression, a labeled contact-sheet preview PNG, a structured `variants.json` loot/enemy/A-B manifest, and optional `shared_atlas` packing (`exportKit`) so all variants render in **1 draw call**.
+- **Automatic Repository Stack & Path Scanner (`scanProjectContext`, `scan_project` MCP tool, `clayform scan`, auto-detecting `clayform init-agent`)**: inspects `project.godot`, Unity `Assets/`, Unreal `.uproject`, and `package.json` (`@sveltejs/kit`, `@threlte/core`, `next`, `@react-three/fiber`, `astro`, `three`) to return the exact recommended output folder, format, triangle budget, and Clayform MCP recipe — and configures IDE rules automatically when `clayform init-agent` is run without `--stack` (**38 MCP tools total**).
+- **Scroll-Story Keyframes & Part-Anchored HTML Hotspots (`exportWebComponent` / `export_web`)**: adds `interaction: "scroll-story"` (`scrollStages` multi-keyframe yaw/pitch/zoom/explode interpolation across page scroll) and `hotspots: [{ part: "head", label: "..." }]` (`resolveWebHotspots` resolves semantic Clayform part IDs to exact 3D anchors and projects accessible HTML callout pins over the 3D canvas in `.svelte`, `.tsx`, and `.html` — zero manual `[x, y, z]` coordinate guessing for agents).
+- **Agent-First Landing Page (`/`), `/play` Workflow Studio & README**: refocused around how AI coding agents (Claude Code, Cursor, VS Code Copilot, Windsurf) pair with game developers and 3D website builders to ship rigged prefabs, variants, 2.5D sprites, and interactive web heroes in seconds.
+
 ## 0.20.0 — 2026-12-15
 
 True zero-GPU CPU SAH-BVH path-tracer / ray-tracer, per-pixel 3D micro-surface PBR, volumetric subsurface scattering, anisotropic brushed metals, prism dispersion, 6 photorealistic studio templates, and 1-command runnable Godot / Unity / R3F / SvelteKit starter projects:

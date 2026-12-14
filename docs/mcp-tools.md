@@ -233,8 +233,8 @@ Lists parametric 3D macro builders (`building`, `vehicle`, `foliage`, `weapon`, 
 
 ## `export_web`
 
-`{ scene, format?: "html" | "svelte" | "threlte" | "react" | "r3f", interaction?: "cursor-follow" | "scroll-rotate" | "hover-bounce" | "exploded" | "orbit", embed_glb?, path? }`.
-Generates a single-file interactive 3D hero or scene-graph component (`<clayform-model>` HTML Custom Element, Svelte 5 `.svelte`, Threlte `.threlte.svelte`, React/Next.js `'use client'` `.tsx`, or React Three Fiber `.r3f.tsx`) with `IntersectionObserver` auto-pause and `prefers-reduced-motion` support. See [3D for websites](web.md).
+`{ scene, format?: "html" | "svelte" | "threlte" | "react" | "r3f", interaction?: "cursor-follow" | "scroll-rotate" | "scroll-story" | "hover-bounce" | "exploded" | "orbit", hotspots?: [{ part, label, detail? }], scroll_stages?: [{ progress, yaw, pitch?, zoom?, explode? }], embed_glb?, path? }`.
+Generates a single-file interactive 3D hero or scene-graph component (`<clayform-model>` HTML Custom Element, Svelte 5 `.svelte`, Threlte `.threlte.svelte`, React/Next.js `'use client'` `.tsx`, or React Three Fiber `.r3f.tsx`) with `IntersectionObserver` auto-pause, `prefers-reduced-motion` support, scroll-driven camera keyframes (`scroll-story`), and semantic part-anchored HTML callout pins (`hotspots` — pass the part ID and label, zero 3D coordinate math). See [3D for websites](web.md).
 
 ## `bake_spritesheet`
 
@@ -269,19 +269,26 @@ Imports an external `.bvh` motion-capture file (path or inline `bvh_text`) or an
 ## `quick_create`
 
 `{ prompt, name?, resolution? }`.
-One-shot deterministic Prompt-to-3D scaffold (`0` API cost, runs 100% locally on CPU). Turns a natural-language description (e.g. `"chronograph watch"`, `"vintage rangefinder camera"`, `"weathered cyberpunk robot with glass visor and chamfer"`, `"cobalt glass potion bottle with studio lighting"`) into a validated `clayform/1` scene with physical PBR materials, SDF curvature weathering, fur cards, colliding cloth capes, and punctual studio lighting, saves it in the workspace, and returns a 2-view PNG preview + critic report.
+One-shot deterministic Prompt-to-3D scaffold (`0` API cost, runs 100% locally on CPU). Turns a natural-language description (e.g. `"medieval knight with velvet cape"`, `"forest biome tile"`, `"gold lightning 3D SaaS icon"`, `"weathered cyberpunk robot"`) into a validated `clayform/1` scene, saves it in the workspace, and returns a 2-view PNG preview + critic report.
 
 ## `pathtrace`
 
 `{ scene, size?, samples?, env?: "studio" | "dramatic_dark" | "sunset" | "cyber_neon", background?, yaw?, pitch?, aperture?, clip?, time?, camera?, path? }`.
-Zero-GPU CPU SAH-BVH hybrid ray-tracer / physical path-tracer (`renderPathtraced`). Traces multi-bounce Snell's Law refraction through layered glass onto interior geometry/liquids, Beer-Lambert volumetric absorption, RGB prism `dispersion`, per-pixel 3D micro-surface normal/roughness finite differences, anisotropic GGX metals, thin-film `iridescence`, volumetric thickness `subsurface` scattering, multi-panel HDR studio softboxes, colored caustic floor shadows, rough-glossy studio floor reflections, and thin-lens Depth of Field (`aperture`). You can also pass `quality: "hyper"` to `beauty` to invoke the path-tracer.
+Zero-GPU CPU SAH-BVH studio ray-tracer (`renderPathtraced`) for high-detail preview renders with multi-bounce glass refraction, subsurface scattering, and studio softboxes.
 
 ## `create_starter_project`
 
 `{ stack: "godot" | "unity" | "r3f" | "sveltekit", scene?, template?, project_name?, dir? }`.
-Scaffolds a complete, runnable 3D starter project pre-loaded with a Clayform asset and physical studio lighting:
-- **`godot`**: `project.godot` + `main.tscn` (`WorldEnvironment` ACES + studio lights + `Camera3D`) + playable `.glb` + `.tscn` + `.gd` prefab.
-- **`unity`**: `Assets/Clayform/` prefab + `ClayformStudioBootstrap.cs` automatic 3-point shadow-casting studio rig.
-- **`r3f`**: Runnable Vite + React 19 + `@react-three/fiber` + `@s1444/clayform/studio` (`createStudioSoftboxEnvTexture` + `upgradeToHyperRealMaterials`) TypeScript app.
-- **`sveltekit`**: Runnable SvelteKit 5 + Three.js + `@s1444/clayform/studio` TypeScript app.
+Scaffolds a complete, runnable 3D starter project (`godot`, `unity`, `r3f`, or `sveltekit`) pre-loaded with a Clayform asset and multi-IDE MCP config.
+
+## `generate_variants`
+
+`{ scene, count?, themes?: ("common" | "frost" | "ember" | "arcane" | "emerald" | "royal" | "obsidian" | "cyber")[], shared_atlas?, dir? }`.
+Derives 2..8 critic-verified game or web variants from any workspace scene or built-in template ID in a single call. Emits individual `.glb` and `.clay.json` files, a `variants.json` loot/enemy/theme manifest, a labeled side-by-side `variants_sheet.png` preview, and an optional `atlas.png` shared PBR texture atlas (`shared_atlas: 1024`) so all variants render in **1 draw call**.
+
+## `scan_project`
+
+`{ dir? }`.
+Inspects an existing repository (`project.godot`, Unity `Assets/`, Unreal `.uproject`, or `package.json` for SvelteKit, Threlte, Next.js, React Three Fiber, Astro, Three.js) and returns the exact recommended asset output folder, export tool/format, triangle budget, and step-by-step Clayform MCP recipe.
+
 

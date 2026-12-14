@@ -21,15 +21,21 @@ npx @s1444/clayform web robot -o components/RobotHero.tsx --interaction scroll-r
 npx @s1444/clayform web robot -o components/RobotNode.r3f.tsx --interaction cursor-follow
 ```
 
-## Built-in hero interaction presets
+## Built-in hero interaction presets & part-anchored HTML hotspots
 
-Every exported component supports five zero-config interaction modes while automatically pausing its render loop when scrolled off-screen (`IntersectionObserver`) and honoring `prefers-reduced-motion: reduce`:
+Every exported component supports six zero-config interaction modes while automatically pausing its render loop when scrolled off-screen (`IntersectionObserver`) and honoring `prefers-reduced-motion: reduce`:
 
 - **`cursor-follow` (default)**: Smoothly tilts the 3D model toward the visitor's pointer.
+- **`scroll-story`**: Interpolates multi-stage `scrollStages` keyframes (`yaw`, `pitch`, `zoom`, and `explode`) across page scroll progress for Apple/Stripe-style product storytelling.
 - **`scroll-rotate`**: Turns 360° smoothly in proportion to page scroll progress.
 - **`hover-bounce`**: Gentle idle turntable with a spring bounce on pointer hover.
 - **`exploded`**: Radially separates multi-part meshes on hover or scroll to reveal internal structure.
 - **`orbit`**: Continuous calm turntable spin.
+
+### Part-anchored HTML callout hotspots (`hotspots`)
+
+Agents never need to guess `[x, y, z]` hotspot coordinates. Pass semantic Clayform part IDs (`hotspots: [{ part: "head", label: "Optical Sensor" }]`), and `export_web` resolves exact centered 3D anchors from the compiled SDF parts and projects accessible HTML callout badges over the 3D canvas in `.svelte`, `.tsx`, and `.html`.
+
 
 ## SaaS 3D hero badges (`ui_3d_icon` macro)
 

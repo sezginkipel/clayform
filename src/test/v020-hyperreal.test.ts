@@ -21,12 +21,12 @@ import {
 import { createServer } from '../mcp/server.js';
 
 describe('v0.20 — zero-GPU CPU SAH-BVH path-tracer, photoreal templates & starter project generator', () => {
-	it('registers all 36 MCP tools including pathtrace and create_starter_project', () => {
+	it('registers pathtrace and create_starter_project MCP tools', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'clayform-v020-'));
 		try {
 			const { server } = createServer(dir);
 			const registered = Object.keys((server as any)._registeredTools ?? {});
-			expect(registered.length).toBe(36);
+			expect(registered.length).toBeGreaterThanOrEqual(36);
 			expect(registered).toContain('pathtrace');
 			expect(registered).toContain('create_starter_project');
 		} finally {

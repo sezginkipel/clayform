@@ -305,11 +305,27 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 	server.registerTool('export_web', {
 		title: 'Export interactive Web / Svelte / React / R3F / Threlte 3D hero component',
 		description:
-			'Export a scene as a drop-in HTML Web Component (<clayform-model>), Svelte 5 (.svelte), React/Next.js (.tsx), React Three Fiber (.r3f.tsx), or Threlte (.threlte.svelte) component with built-in interactive presets (cursor-follow, scroll-rotate, hover-bounce, exploded, orbit), IntersectionObserver auto-pause, and prefers-reduced-motion compliance.',
+			'Export a scene as a drop-in HTML Web Component (<clayform-model>), Svelte 5 (.svelte), React/Next.js (.tsx), React Three Fiber (.r3f.tsx), or Threlte (.threlte.svelte) component with built-in interactive presets (cursor-follow, scroll-rotate, scroll-story, hover-bounce, exploded, orbit), semantic part-anchored HTML hotspot callout pins, IntersectionObserver auto-pause, and prefers-reduced-motion compliance.',
 		inputSchema: {
 			scene,
 			format: z.enum(['html', 'svelte', 'react', 'r3f', 'threlte']).optional().describe('html (default custom element) · svelte · react (.tsx) · r3f (.r3f.tsx) · threlte (.threlte.svelte)'),
-			interaction: z.enum(['cursor-follow', 'scroll-rotate', 'hover-bounce', 'exploded', 'orbit']).optional(),
+			interaction: z.enum(['cursor-follow', 'scroll-rotate', 'scroll-story', 'hover-bounce', 'exploded', 'orbit']).optional(),
+			hotspots: z
+				.array(z.object({ part: z.string(), label: z.string(), detail: z.string().optional() }))
+				.optional()
+				.describe('semantic part callout pins projected onto HTML overlay badges (pass part id + label — no 3D coordinates needed)'),
+			scroll_stages: z
+				.array(
+					z.object({
+						progress: z.number().min(0).max(1),
+						yaw: z.number(),
+						pitch: z.number().optional(),
+						zoom: z.number().optional(),
+						explode: z.number().min(0).max(1).optional()
+					})
+				)
+				.optional()
+				.describe('optional scroll keyframes for interaction: "scroll-story"'),
 			component_name: z.string().optional(),
 			clip: z.string().optional(),
 			background: z.string().optional().describe('transparent (default) or CSS color'),
@@ -456,6 +472,31 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 			project_name: z.string().optional()
 		}
 	}, (a) => t.createStarterProjectTool(a));
+
+	server.registerTool('generate_variants', {
+		title: 'Generate multi-tier game/web 3D variants + contact sheet + variants.json (+ optional 1-draw-call shared atlas)',
+		description:
+			'Derive 2..8 critic-clean variants (common, frost, ember, arcane, emerald, royal, obsidian, cyber) from any workspace scene or template ID in one call. Writes individual .glb + .clay.json files, a variants.json loot/enemy/A-B manifest, a labeled contact-sheet preview PNG, and an optional shared texture atlas (atlas.png) so all variants render in 1 draw call.',
+		inputSchema: {
+			scene: z.string().describe('workspace scene id or built-in template id (e.g. "knight", "chest", "robot", "sword")'),
+			count: z.number().int().min(2).max(8).optional().describe('number of variants when themes is omitted (default 4)'),
+			themes: z
+				.array(z.enum(['common', 'frost', 'ember', 'arcane', 'emerald', 'royal', 'obsidian', 'cyber']))
+				.optional()
+				.describe('explicit variant themes to generate'),
+			shared_atlas: z.number().int().min(128).max(4096).optional().describe('optional shared PBR atlas size in px (e.g. 1024) for 1-draw-call batching'),
+			dir: z.string().optional().describe('output directory inside workspace')
+		}
+	}, (a) => t.generateVariantsTool(a));
+
+	server.registerTool('scan_project', {
+		title: 'Auto-detect project engine / web framework and recommend exact 3D export path & workflow',
+		description:
+			'Inspect a repository directory (Godot 4 project.godot, Unity Assets/, Unreal .uproject, SvelteKit, Threlte, Next.js, React Three Fiber, Astro, Three.js) and return the exact recommended asset folder, export format, triangle budget, and Clayform MCP tool sequence.',
+		inputSchema: {
+			dir: z.string().optional().describe('project directory to inspect (defaults to workspace root ".")')
+		}
+	}, (a) => t.scanProjectTool(a));
 
 	return { server, tools: t };
 }

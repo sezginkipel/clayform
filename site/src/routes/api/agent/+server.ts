@@ -10,6 +10,7 @@ import {
 	exportQuadObj,
 	exportWebComponent,
 	extractFixes,
+	generateVariants,
 	getTemplate,
 	LIBRARY,
 	MACROS,
@@ -25,7 +26,9 @@ import {
 	type PrefabEngine,
 	type PrefabKind,
 	type StarterStack,
+	type VariantThemeId,
 	type WebExportFormat,
+	type WebHotspot,
 	type WebInteractionPreset
 } from '../../../../../src/browser.js';
 import { INSTALL, NPM, REPO, SITE_NAME, SITE_URL } from '$lib/meta';
@@ -43,7 +46,7 @@ const MCP_TOOLS = [
 	{
 		name: 'quick_create',
 		description:
-			'One-shot deterministic Prompt-to-3D scene scaffold ($0 API cost): turns a natural-language prompt into a validated clayform/1 scene with physical PBR, weathering, fur/cloth & studio lighting.',
+			'One-shot deterministic Prompt-to-3D scene scaffold ($0 API cost): turns a natural-language prompt into a validated clayform/1 scene.',
 		inputSchema: {
 			type: 'object',
 			required: ['prompt'],
@@ -55,8 +58,25 @@ const MCP_TOOLS = [
 		}
 	},
 	{
+		name: 'generate_variants',
+		description:
+			'Generate 2..8 critic-verified game/web variants (common, frost, ember, arcane, emerald, royal, obsidian, cyber) with variants.json loot/enemy table.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				template: { type: 'string' },
+				scene: { type: 'object' },
+				count: { type: 'number' },
+				themes: {
+					type: 'array',
+					items: { type: 'string', enum: ['common', 'frost', 'ember', 'arcane', 'emerald', 'royal', 'obsidian', 'cyber'] }
+				}
+			}
+		}
+	},
+	{
 		name: 'list_templates',
-		description: 'List all 53 verified Clayform 3D starter templates (including 6 hyper-real studio masterpieces) with tags and descriptions.',
+		description: 'List all 53 verified Clayform 3D starter templates with tags and descriptions.',
 		inputSchema: { type: 'object', properties: { tag: { type: 'string' } } }
 	},
 	{
@@ -110,14 +130,22 @@ const MCP_TOOLS = [
 	{
 		name: 'export_web',
 		description:
-			'Generate a single-file Svelte 5 (.svelte), React (.tsx), React Three Fiber (.r3f.tsx), Threlte (.threlte.svelte), or Custom Element (.html) interactive 3D hero component.',
+			'Generate a single-file Svelte 5 (.svelte), React (.tsx), React Three Fiber (.r3f.tsx), Threlte (.threlte.svelte), or Custom Element (.html) interactive 3D hero component with cursor-follow, scroll-story keyframes, and part-anchored HTML hotspots.',
 		inputSchema: {
 			type: 'object',
 			properties: {
 				template: { type: 'string' },
 				scene: { type: 'object' },
 				format: { type: 'string', enum: ['svelte', 'react', 'r3f', 'threlte', 'html'] },
-				interaction: { type: 'string', enum: ['cursor-follow', 'scroll-rotate', 'hover-bounce', 'exploded', 'orbit'] }
+				interaction: { type: 'string', enum: ['cursor-follow', 'scroll-rotate', 'scroll-story', 'hover-bounce', 'exploded', 'orbit'] },
+				hotspots: {
+					type: 'array',
+					items: {
+						type: 'object',
+						required: ['part', 'label'],
+						properties: { part: { type: 'string' }, label: { type: 'string' }, detail: { type: 'string' } }
+					}
+				}
 			}
 		}
 	},
@@ -262,9 +290,47 @@ async function executeAction(name: string, args: Record<string, any> = {}): Prom
 			const built = buildScene(targetScene, { resolution: 44 });
 			const out = exportWebComponent(built, {
 				format: (args.format as WebExportFormat) ?? 'svelte',
-				interaction: (args.interaction as WebInteractionPreset) ?? 'cursor-follow'
+				interaction: (args.interaction as WebInteractionPreset) ?? 'cursor-follow',
+				hotspots: Array.isArray(args.hotspots) ? (args.hotspots as WebHotspot[]) : undefined
 			});
-			return { format: out.format, filename: out.filename, bytes: out.code.length, code: out.code };
+			return {
+				format: out.format,
+				filename: out.filename,
+				bytes: out.code.length,
+				resolvedHotspots: out.resolvedHotspots,
+				code: out.code
+			};
+		}
+		case 'generate_variants': {
+			let targetScene;
+			if (typeof args.template === 'string') {
+				const tpl = getTemplate(args.template);
+				if (!tpl) throw new Error(`Unknown template "${args.template}"`);
+				targetScene = tpl.scene;
+			} else if (args.scene) {
+				const parsed = parseScene(args.scene);
+				if (!parsed.ok) throw new Error(parsed.error);
+				targetScene = parsed.scene;
+			} else {
+				targetScene = getTemplate('chest')!.scene;
+			}
+			const batch = generateVariants(targetScene, {
+				count: typeof args.count === 'number' ? Math.max(2, Math.min(6, args.count)) : 4,
+				themes: Array.isArray(args.themes) ? (args.themes as VariantThemeId[]) : undefined,
+				resolution: 40,
+				tileSize: 128
+			});
+			return {
+				manifest: batch.manifest,
+				variants: batch.variants.map((v) => ({
+					id: v.id,
+					theme: v.theme,
+					title: v.title,
+					tier: v.tier,
+					triangles: v.triangles,
+					scene: v.scene
+				}))
+			};
 		}
 		case 'export_prefab': {
 			let targetScene;
@@ -364,13 +430,13 @@ async function executeAction(name: string, args: Record<string, any> = {}): Prom
 			};
 		}
 		case 'create_starter_project': {
-			const stack = (args.stack as StarterStack) ?? 'r3f';
+			const stack = (args.stack as StarterStack) ?? 'godot';
 			if (!['godot', 'unity', 'r3f', 'sveltekit'].includes(stack)) {
 				throw new Error('stack must be one of: godot, unity, r3f, sveltekit');
 			}
 			const res = await createStarterProject({
 				stack,
-				template: typeof args.template === 'string' ? args.template : 'chronograph_watch',
+				template: typeof args.template === 'string' ? args.template : 'knight',
 				projectName: typeof args.project_name === 'string' ? args.project_name : undefined
 			});
 			return {
@@ -416,7 +482,7 @@ export const GET: RequestHandler = async () => {
 					templates: TEMPLATES.length,
 					libraryParts: LIBRARY.length,
 					macros: MACROS.length,
-					localMcpTools: 36
+					localMcpTools: 38
 				},
 				tools: MCP_TOOLS
 			},

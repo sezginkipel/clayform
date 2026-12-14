@@ -1,7 +1,7 @@
 {
   "name": "@s1444/clayform",
-  "version": "0.20.0",
-  "description": "Agent-native 3D workshop, CPU BVH path-tracer & MCP server (no Blender, zero-GPU core): refractive glass, SSS, micro-surface PBR, quad retopo, BVH/Mixamo retargeting, Godot/Unity & Web 3D.",
+  "version": "0.21.0",
+  "description": "The 3D engine & MCP server built for AI coding agents: ship rigged Godot/Unity prefabs, multi-tier variants, 2.5D sprite sheets, and Svelte/Next.js/R3F 3D web heroes without Blender.",
   "license": "Apache-2.0",
   "author": "Sezgin Kipel <sezginkipel@gmail.com>",
   "type": "module",

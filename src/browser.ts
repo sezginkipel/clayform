@@ -20,7 +20,18 @@ export { humanoidSkeleton, boneName, REQUIRED_BONES, type Bone, type SkeletonNam
 export { rigImportedMesh, type AutoRigOptions, type AutoRigArchetype } from './anim/autorig-mesh.js';
 export { exportGlb, exportObj, aimMinusZRotation, type GlbOptions, type GlbResult } from './export/gltf.js';
 export { conformalChartsOf, sampleDecalsAt, loadDecalImage, sampleHighFieldNormalAndAo, type ConformalChart } from './export/unwrap.js';
-export { exportWebComponent, type WebExportFormat, type WebInteractionPreset, type WebExportOptions, type WebExportResult } from './export/web.js';
+export {
+	exportWebComponent,
+	resolveWebHotspots,
+	DEFAULT_SCROLL_STAGES,
+	type WebExportFormat,
+	type WebInteractionPreset,
+	type WebHotspot,
+	type WebScrollStage,
+	type ResolvedWebHotspot,
+	type WebExportOptions,
+	type WebExportResult
+} from './export/web.js';
 export { exportPrefab, type PrefabEngine, type PrefabKind, type PrefabExportOptions, type PrefabExportResult, type PrefabFile } from './export/prefab.js';
 export { bakeSpriteSheet, type SpriteSheetOptions, type SpriteSheetResult, type SpriteDirections, type SpriteFrameMeta } from './export/spritesheet.js';
 export { bakeAtlas, flatten, outlineMesh, toonColors, type Atlas, type AtlasMesh, type AtlasSource, type AtlasOptions, type Shading } from './export/texture.js';
@@ -43,6 +54,17 @@ export { TEMPLATES, getTemplate, type Template } from './templates/index.js';
 export { HYPERREAL_TEMPLATES } from './templates/hyperreal.js';
 export { LIBRARY, expandLibraryPart } from './library/parts.js';
 export { quickCreate, type QuickCreateOptions, type QuickCreateResult } from './quick.js';
+export {
+	generateVariants,
+	VARIANT_THEMES,
+	DEFAULT_VARIANT_ORDER,
+	type VariantThemeId,
+	type VariantThemeSpec,
+	type VariantOptions,
+	type VariantItem,
+	type VariantManifestEntry,
+	type VariantBatchResult
+} from './variants.js';
 export { createStarterProject, type StarterStack, type StarterProjectOptions, type StarterProjectResult, type StarterFile } from './starter.js';
 export { generateAgentConfigs, type AgentTarget, type ProjectStack, type AgentConfigFile } from './init-agent.js';
 export { VERSION } from './version.js';

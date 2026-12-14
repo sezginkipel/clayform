@@ -5,8 +5,7 @@ export const load = () => ({
 	templates,
 	showcase: entries.slice(0, 1),
 	shots: {
-		hyperreal: image('hyperreal-gallery.png'),
-		realism: image('showcase-realism.png'),
+		workflows: image('agent-workflows.png'),
 		goblin: image('goblin.png'),
 		parts: image('goblin-parts.png'),
 		walk: image('goblin-walk.png'),

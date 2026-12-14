@@ -2,22 +2,21 @@
 	import { DEFAULT_DESCRIPTION, INSTALL, NPM, REPO, SITE_NAME, SITE_URL, VERSION } from '$lib/meta';
 
 	let { data } = $props();
-	type ClientTab = 'claude' | 'cursor' | 'vscode' | 'windsurf' | 'starter' | 'cli';
+	type ClientTab = 'claude' | 'cursor' | 'vscode' | 'windsurf' | 'autodetect' | 'starter';
 	let activeClient = $state<ClientTab>('claude');
 	let copied = $state(false);
-	let copiedPromptIdx = $state<number | null>(null);
-	let copiedMasterIdx = $state<number | null>(null);
+	let copiedRecipeIdx = $state<number | null>(null);
 
 	const CLIENT_SNIPPETS: Record<ClientTab, { label: string; cmd: string; hint: string }> = {
 		claude: {
 			label: 'Claude Code',
 			cmd: INSTALL,
-			hint: 'Adds all 36 Clayform MCP tools (including pathtrace & create_starter_project) to Claude Code.'
+			hint: 'Connects all 38 Clayform MCP tools to Claude Code — zero Blender install, zero API keys.'
 		},
 		cursor: {
 			label: 'Cursor',
 			cmd: 'npx -y @s1444/clayform init-agent --target cursor',
-			hint: 'Writes .cursor/mcp.json + .cursor/rules/clayform.mdc automatically.'
+			hint: 'Auto-detects your repo (Godot, Unity, SvelteKit, Next.js, R3F) and writes .cursor/mcp.json + .cursor/rules/clayform.mdc.'
 		},
 		vscode: {
 			label: 'VS Code',
@@ -27,79 +26,68 @@
 		windsurf: {
 			label: 'Windsurf',
 			cmd: 'npx -y @s1444/clayform init-agent --target windsurf',
-			hint: 'Writes .windsurf/rules/clayform.md and MCP config.'
+			hint: 'Writes .windsurf/rules/clayform.md and MCP config tailored to your stack.'
+		},
+		autodetect: {
+			label: 'All IDEs (Auto-Detect)',
+			cmd: 'npx -y @s1444/clayform init-agent',
+			hint: 'Scans package.json / project.godot / Assets/ and configures Claude, Cursor, VS Code & Windsurf in one command.'
 		},
 		starter: {
-			label: 'Starter App',
-			cmd: 'npx -y @s1444/clayform init-project --stack r3f --template chronograph_watch -o ./watch-3d',
-			hint: 'Scaffolds a complete runnable R3F, SvelteKit, Godot 4, or Unity 3D project in seconds.'
-		},
-		cli: {
-			label: 'CPU Path-Trace',
-			cmd: 'npx -y @s1444/clayform pathtrace chronograph_watch -o watch.png --size 768 --samples 4',
-			hint: 'Zero GPU — ray-traces multi-bounce sapphire glass refraction + micro-surface PBR on CPU.'
+			label: 'New 3D App',
+			cmd: 'npx -y @s1444/clayform init-project --stack godot -o ./my-game',
+			hint: 'Scaffolds a ready-to-run godot, unity, r3f, or sveltekit 3D project with MCP pre-wired.'
 		}
 	};
 
-	const HYPERREAL_SHOWCASE = [
+	const AGENT_WORKFLOWS = [
 		{
-			id: 'chronograph_watch',
-			title: 'Mechanical Dive Chronograph',
-			tag: 'Sapphire IOR 1.77 + Brushed Titanium',
-			spec: 'Domed sapphire crystal refracting gold, chrome & crimson hands over sunburst dial and twin sub-dials.'
+			audience: 'Game Dev · Godot 4 & Unity',
+			title: 'Playable Character Prefab + Equipment Sockets',
+			prompt:
+				'Scan this project with Clayform, build a medieval knight with a sword socket on hand_r and walk + attack clips, fix any critic warnings, and export a playable prefab.',
+			outputs: 'knight.glb · knight.tscn · knight.gd (or Controller.cs) · SOCKET_hand_r',
+			playHref: '/play?template=knight'
 		},
 		{
-			id: 'vintage_camera',
-			title: 'Rangefinder Camera',
-			tag: 'Iridescent Coated Lens + Knurled Brass',
-			spec: 'Multi-element anti-reflective coated optic over dark iris, diamond-knurled dials & pebble leatherette.'
+			audience: 'Game Dev · 1-Call Content Scaling',
+			title: '4 Enemy or Loot Rarity Tiers in 1 Draw Call',
+			prompt:
+				'Use Clayform generate_variants on chest with themes common, frost, ember, and arcane and shared_atlas: 1024 so all 4 tiers batch in one draw call with variants.json.',
+			outputs: '4 × .glb · atlas.png (shared PBR atlas) · variants.json · variants_sheet.png',
+			playHref: '/play?template=chest'
 		},
 		{
-			id: 'crystal_decanter',
-			title: 'Cut-Crystal Elixir Decanter',
-			tag: 'Dispersion + Amber Liquid Volume',
-			spec: 'Octagonal dispersive crystal vessel housing refractive golden-amber liquid, siphon tube & prism stopper.'
+			audience: 'Game Dev · 2D / 2.5D Isometric',
+			title: '8-Direction Pixel-Art Sprite Sheet + Normal Map',
+			prompt:
+				'Load dragon in Clayform and run bake_spritesheet with directions: 8, pixel_art: true, and normal_map: true for Godot 4 dynamic 2D lighting.',
+			outputs: 'spritesheet.png · spritesheet_n.png · spritesheet.json · spritesheet.tres',
+			playHref: '/play?template=dragon'
 		},
 		{
-			id: 'tactical_helmet',
-			title: 'Hard-Surface Pilot Helmet',
-			tag: 'SDF Curvature Wear + Carbon Twill',
-			spec: 'Gunmetal shell with Laplacian curvature titanium edge-wear, carbon mandibles & cyan HUD behind iridescent visor.'
+			audience: '3D Web · SvelteKit, Next.js, R3F & Threlte',
+			title: '2D Brand SVG Logo → Interactive 3D Hero',
+			prompt:
+				'Extrude our brand SVG logo into a beveled 3D mesh with Clayform import_svg and export a drop-in Svelte 5 (or Next.js) hero component with cursor-follow.',
+			outputs: 'BrandHero.svelte / BrandHero.tsx (<80 KB · prefers-reduced-motion · 0 backend cost)',
+			playHref: '/play?prompt=gold%20lightning%203D%20SaaS%20icon'
 		},
 		{
-			id: 'jade_guardian',
-			title: 'Imperial Jade Guardian',
-			tag: 'Volumetric Subsurface Scattering',
-			spec: 'Carved emerald nephrite where thin horns and dorsal fins glow with BVH thickness subsurface scattering.'
+			audience: '3D Web · Product & SaaS Storytelling',
+			title: 'Scroll-Story 3D Model + Part-Anchored Hotspots',
+			prompt:
+				'Build a robot mascot in Clayform and call export_web with interaction: "scroll-story" and hotspots anchored to head and torso — no manual 3D coordinates.',
+			outputs: 'RobotHero.tsx / .svelte with 360° scroll keyframes + projected HTML callout pins',
+			playHref: '/play?template=robot'
 		},
 		{
-			id: 'studio_headphones',
-			title: 'Reference Planar Headphones',
-			tag: 'Carbon Fiber + Knurled Copper + Velvet',
-			spec: 'Carbon-twill earcups, knurled copper open-back grilles, Charlie velvet earpads & leather suspension strap.'
-		}
-	];
-
-	const STARTER_PROMPTS = [
-		{
-			title: 'Weathered Cyberpunk Mech',
-			tag: 'Hard-Surface + Edge-Wear',
-			prompt: 'weathered cyberpunk robot with glass visor and chamfer'
-		},
-		{
-			title: 'Refractive Glass Potion',
-			tag: 'IOR 1.52 + Clearcoat',
-			prompt: 'cobalt glass potion bottle with studio lighting'
-		},
-		{
-			title: 'Royal Knight + Fur & Cape',
-			tag: '3D Fur + Collision Cloth',
-			prompt: 'royal knight with velvet cape and fur'
-		},
-		{
-			title: 'Forest Biome Tile',
-			tag: 'Parametric Macro',
-			prompt: 'forest biome tile with studio lighting'
+			audience: 'Game & Web · MoCap + Destructibles',
+			title: 'Retarget .bvh / Mixamo MoCap & Voronoi Destruction',
+			prompt:
+				'Retarget combo.bvh onto robot with retarget_animation (anti-foot-slide stride scaling), and generate intact, damaged, and Voronoi-shattered barrel props with fracture_scene.',
+			outputs: 'robot_combo.glb · barrel_intact.glb · barrel_damaged.glb · barrel_destroyed.glb',
+			playHref: '/play?template=barrel'
 		}
 	];
 
@@ -113,27 +101,17 @@
 		}
 	}
 
-	async function copyMasterCmd(idx: number, id: string) {
+	async function copyRecipe(idx: number, text: string) {
 		try {
-			await navigator.clipboard.writeText(`npx -y @s1444/clayform pathtrace ${id} -o ${id}.png --size 768 --samples 6`);
-			copiedMasterIdx = idx;
-			setTimeout(() => (copiedMasterIdx = null), 1800);
+			await navigator.clipboard.writeText(text);
+			copiedRecipeIdx = idx;
+			setTimeout(() => (copiedRecipeIdx = null), 1800);
 		} catch {
-			copiedMasterIdx = null;
+			copiedRecipeIdx = null;
 		}
 	}
 
-	async function copyPrompt(idx: number, text: string) {
-		try {
-			await navigator.clipboard.writeText(`Use Clayform quick_create to build: "${text}", then render a beauty preview and export a GLB.`);
-			copiedPromptIdx = idx;
-			setTimeout(() => (copiedPromptIdx = null), 1800);
-		} catch {
-			copiedPromptIdx = null;
-		}
-	}
-
-	const pageTitle = 'Clayform — Hyper-Real 3D Workshop, CPU BVH Path-Tracer & MCP Server for AI Agents';
+	const pageTitle = 'Clayform — The 3D Engine & MCP Server Built for AI Coding Agents, Game Devs & 3D Websites';
 	const jsonLd = JSON.stringify({
 		'@context': 'https://schema.org',
 		'@graph': [
@@ -150,7 +128,7 @@
 				'@id': `${SITE_URL}/#software`,
 				name: SITE_NAME,
 				applicationCategory: 'DeveloperApplication',
-				applicationSubCategory: '3D Modeling, Path-Tracing & Animation MCP Server',
+				applicationSubCategory: 'Agent-Native 3D Modeling, Game Asset & Web 3D MCP Server',
 				operatingSystem: 'Windows, macOS, Linux (Node.js >= 20)',
 				softwareVersion: VERSION,
 				license: 'https://www.apache.org/licenses/LICENSE-2.0',
@@ -165,17 +143,16 @@
 					priceCurrency: 'USD'
 				},
 				featureList: [
-					'Zero-GPU CPU SAH-BVH Hybrid Path-Tracer (renderPathtraced / pathtrace MCP): multi-bounce glass refraction, dispersion, volumetric subsurface scattering & per-pixel micro-surface normals',
-					'28 physical & procedural micro-surface presets (brushed_metal, carbon_fiber, knurled, damascus, jade, amber, glass, car_paint, velvet) + Khronos KHR_materials_anisotropy & dispersion',
-					'One-command runnable 3D starter project scaffolding (create_starter_project / init-project) for Godot 4, Unity, React Three Fiber, and SvelteKit',
-					'One-shot deterministic Prompt-to-3D (quick_create MCP tool & clayform create CLI) at $0 API cost',
-					'Clean quad-dominant retopology (exportQuadObj), Conformal LSCM UV unwrapping, PNG decals & High-to-Low normal/ORM baking',
-					'Smooth heat-diffusion multi-bone skinning, pole-target & 3D FABRIK IK, external .bvh MoCap & Mixamo .glb animation retargeting',
-					'Optional @s1444/clayform/studio GPU Three.js physical rendering tier with procedural HDR softbox IBL and 2048px PCF soft shadows'
+					'Agent-native semantic 3D scene format (attach.to + side), color-coded Part-ID visual feedback (mode: "parts"), and 9 self-healing critics (auto_fix)',
+					'Automatic repository context detection (scan_project & init-agent) for Godot 4, Unity, Unreal, SvelteKit, Threlte, Next.js, React Three Fiber, and Astro',
+					'Playable Godot 4 (.tscn + .gd) & Unity (Controller.cs) prefabs with planted walk-speed calibration, equipment SOCKET_* nodes, and engine collision hulls',
+					'One-call multi-tier variant generator (generate_variants) with variants.json loot/enemy tables and 1-draw-call shared PBR texture atlases',
+					'Interactive 3D Website Hero exporter (export_web) for Svelte 5, Threlte, React/Next.js, R3F & HTML with cursor-follow, scroll-story keyframes, part-anchored HTML hotspots, and 2D SVG-to-3D extrusion',
+					'8-direction 2.5D pixel-art sprite sheet + 2D normal map baker, Voronoi destruction states, quad retopology, and .bvh / Mixamo animation retargeting'
 				],
 				potentialAction: {
 					'@type': 'ViewAction',
-					name: 'Open Clayform 3D Browser Studio',
+					name: 'Open Clayform Interactive 3D Studio',
 					target: `${SITE_URL}/play`
 				}
 			}
@@ -206,15 +183,16 @@
 
 <main id="main">
 	<section class="lead">
-		<p class="eyebrow">Open source · v{VERSION} · 36 MCP Tools · Zero-GPU CPU BVH Path-Tracer + Physical GPU Studio · Apache-2.0</p>
-		<h1>Hyper-realistic 3D modeling, CPU path-tracing, retopology &amp; animation — built for AI agents, games and the web.</h1>
+		<p class="eyebrow">Open source · v{VERSION} · 38 MCP Tools · Built for Claude Code, Cursor, VS Code &amp; Windsurf · $0 API Cost</p>
+		<h1>Your AI coding agent can now build, rig, animate, and ship 3D — straight into your game or website.</h1>
 		<p class="sub">
-			No Blender, no GPU server, no API fees. Ray-trace multi-bounce sapphire glass refraction, prism dispersion, volumetric subsurface
-			scattering, and 28 micro-surface PBR presets on CPU. Quad-retopologize and bake normal maps, retarget <code>.bvh</code> &amp; Mixamo
-			<code>.glb</code> animations, and scaffold runnable Godot 4, Unity, R3F &amp; SvelteKit 3D apps in one command.
+			AI agents fail at 3D when forced to write blind Blender Python scripts or raw vertex math. Clayform gives your agent
+			<strong>semantic surface anchors</strong>, <strong>color-coded part vision</strong>, and <strong>9 self-healing critics</strong> — so one
+			prompt in your IDE ships playable <strong>Godot 4 &amp; Unity prefabs</strong>, multi-tier variant packs, 2.5D sprite sheets, or
+			interactive <strong>Svelte, Next.js &amp; R3F 3D web components</strong>.
 		</p>
 
-		<div class="client-tabs" role="tablist" aria-label="Install method">
+		<div class="client-tabs" role="tablist" aria-label="Connect Clayform to your AI coding agent">
 			{#each (Object.keys(CLIENT_SNIPPETS) as ClientTab[]) as key (key)}
 				<button
 					type="button"
@@ -238,78 +216,157 @@
 
 		<div class="cta-row">
 			<a class="cta-primary" href="/play" data-agent-action="open-playground">Try Live 3D Studio (No Install) →</a>
-			<a class="cta-secondary" href="/docs/realism">CPU Path-Tracer &amp; PBR Guide</a>
-			<a class="cta-secondary" href="/benchmark">10/10 Parity &amp; Token Benchmarks</a>
+			<a class="cta-secondary" href="/docs/godot">Game Engine Workflow</a>
+			<a class="cta-secondary" href="/docs/web">3D Websites &amp; SVG → 3D</a>
+			<a class="cta-secondary" href="/benchmark">~78% Token Savings Benchmark</a>
 		</div>
 	</section>
 
-	{#if data.shots.hyperreal}
-		<section class="realism-strip" aria-labelledby="hyperreal-title">
+	{#if data.shots.workflows}
+		<section class="pillars-section" aria-labelledby="pillars-title">
 			<div class="strip-head">
-				<h2 id="hyperreal-title">Zero-GPU CPU SAH-BVH Path-Traced Showcase</h2>
-				<a href="/play?template=chronograph_watch">Inspect &amp; ray-trace live in /play →</a>
+				<h2 id="pillars-title">Built for how developers actually work with AI agents</h2>
+				<a href="/play">Test every tool in the browser →</a>
 			</div>
 			<img
-				src={data.shots.hyperreal}
-				alt="Six Clayform v0.20 photorealistic templates ray-traced 100% on CPU: Chronograph Watch with sapphire IOR 1.77 glass refraction, Rangefinder Camera with coated iridescent lens, Cut-Crystal Decanter with amber liquid dispersion, Tactical Pilot Helmet with SDF curvature edge-wear, Imperial Jade Guardian with volumetric subsurface scattering, and Planar Headphones with carbon twill and knurled copper"
-				width="1408"
-				height="996"
+				class="workflow-banner"
+				src={data.shots.workflows}
+				alt="Clayform 4-step agent workflow: 1. Color-coded Part-ID agent vision with 9 self-healing critics, 2. Playable rigged Godot and Unity character prefabs with sockets, 3. One-call multi-tier loot variants with shared atlas, and 4. Interactive 3D SaaS web hero icons"
+				width="1400"
+				height="438"
 			/>
-			<div class="prompt-grid">
-				{#each HYPERREAL_SHOWCASE as item, idx (item.id)}
-					<article class="prompt-card">
-						<span class="prompt-tag">{item.tag}</span>
-						<h3>{item.title}</h3>
-						<p class="prompt-text">{item.spec}</p>
-						<div class="prompt-actions">
-							<a href={`/play?template=${item.id}`} data-agent-action="launch-hyperreal">Open in 3D Studio →</a>
-							<button type="button" onclick={() => copyMasterCmd(idx, item.id)}>
-								{copiedMasterIdx === idx ? 'Copied CLI' : 'Copy pathtrace CLI'}
-							</button>
-						</div>
-					</article>
-				{/each}
+
+			<div class="pillars-grid">
+				<article class="pillar-card">
+					<span class="pillar-kicker">1 · For AI Coding Agents</span>
+					<h3>Closed-loop spatial vision — zero floating parts</h3>
+					<p>
+						Instead of guessing raw <code>[x, y, z]</code> coordinates, agents attach parts by surface side
+						(<code>attach: &#123; to: "head", side: "top" &#125;</code>), inspect color-coded part IDs via
+						<code>render(&#123; mode: "parts" &#125;)</code>, and fix overlap, contrast, or budget issues automatically with
+						<code>auto_fix</code> — using <strong>~78% fewer tokens</strong> than Blender <code>bpy</code>.
+					</p>
+					<ul class="pillar-list">
+						<li><code>scan_project</code> auto-detects your repo stack &amp; output path</li>
+						<li>9 geometric, motion &amp; readability critics with atomic undo</li>
+						<li>100% deterministic CPU output — runs in CI, headless, or browser</li>
+					</ul>
+				</article>
+
+				<article class="pillar-card">
+					<span class="pillar-kicker">2 · For Game Developers</span>
+					<h3>Prompt in your IDE → playable asset in Godot, Unity or 2.5D</h3>
+					<p>
+						Skip the export-import headache. Your agent generates rigged characters, enemies, props, and modular tiles that drop straight
+						into your game loop with controllers, colliders, and animation clips already wired.
+					</p>
+					<ul class="pillar-list">
+						<li><code>export_prefab</code>: Godot 4 <code>.tscn</code> + <code>.gd</code> &amp; Unity <code>Controller.cs</code> (zero foot sliding)</li>
+						<li><code>generate_variants</code>: 4–8 rarity/enemy tiers + <code>variants.json</code> + 1-draw-call shared atlas</li>
+						<li><code>bake_spritesheet</code> (8-dir 2.5D + normal map + <code>.tres</code>), <code>fracture_scene</code> &amp; <code>.bvh</code>/Mixamo retargeting</li>
+					</ul>
+				</article>
+
+				<article class="pillar-card">
+					<span class="pillar-kicker">3 · For 3D Website Builders</span>
+					<h3>Interactive 3D heroes &amp; SVG logos in Svelte, Next.js &amp; R3F</h3>
+					<p>
+						Add interactive 3D to SaaS landing pages and product tours without hiring a WebGL specialist or paying cloud 3D API fees.
+						Tell your agent what you want — it writes a clean, self-contained component into <code>src/components/</code>.
+					</p>
+					<ul class="pillar-list">
+						<li><code>import_svg</code>: extrudes any 2D <code>&lt;svg&gt;</code> icon or brand mark with automatic hole carving</li>
+						<li><code>export_web</code>: <code>.svelte</code>, <code>.threlte.svelte</code>, <code>.tsx</code>, <code>.r3f.tsx</code> &amp; Custom Element HTML</li>
+						<li><code>cursor-follow</code>, <code>scroll-story</code> keyframes &amp; part-anchored HTML <code>hotspots</code> (no coordinate math)</li>
+					</ul>
+				</article>
 			</div>
 		</section>
 	{/if}
 
-	{#if data.shots.realism}
-		<section class="realism-strip" aria-labelledby="realism-title">
-			<div class="strip-head">
-				<h2 id="realism-title">One-shot Prompt-to-3D + Physical Game Assets</h2>
-				<a href="/play">Generate your own in /play →</a>
-			</div>
-			<img
-				src={data.shots.realism}
-				alt="Four real Clayform beauty renders: cobalt glass potion with IOR and clearcoat, weathered cyberpunk robot with CAD chamfer, royal knight with 3D fur cards and velvet cape, and forest biome tile macro"
-				width="1368"
-				height="404"
-				loading="lazy"
-			/>
-			<div class="prompt-grid">
-				{#each STARTER_PROMPTS as item, idx (item.title)}
-					<article class="prompt-card">
-						<span class="prompt-tag">{item.tag}</span>
-						<h3>{item.title}</h3>
-						<p class="prompt-text">"{item.prompt}"</p>
-						<div class="prompt-actions">
-							<a href={`/play?prompt=${encodeURIComponent(item.prompt)}`} data-agent-action="launch-prompt">Open in 3D →</a>
-							<button type="button" onclick={() => copyPrompt(idx, item.prompt)}>
-								{copiedPromptIdx === idx ? 'Copied MCP prompt' : 'Copy MCP prompt'}
-							</button>
-						</div>
-					</article>
-				{/each}
-			</div>
-		</section>
-	{/if}
+	<section class="recipes-section" aria-labelledby="recipes-title">
+		<div class="strip-head">
+			<h2 id="recipes-title">What you ask your agent → what lands in your repo</h2>
+			<a href="/docs/mcp-tools">All 38 MCP tools →</a>
+		</div>
+		<p class="section-lead">
+			Copy any prompt below into <strong>Claude Code</strong>, <strong>Cursor</strong>, <strong>VS Code Copilot</strong>, or
+			<strong>Windsurf</strong> after adding the Clayform MCP server — or open the result directly in the live browser studio.
+		</p>
+		<div class="prompt-grid">
+			{#each AGENT_WORKFLOWS as item, idx (item.title)}
+				<article class="prompt-card">
+					<span class="prompt-tag">{item.audience}</span>
+					<h3>{item.title}</h3>
+					<p class="prompt-text">"{item.prompt}"</p>
+					<p class="prompt-outputs"><strong>Writes:</strong> <code>{item.outputs}</code></p>
+					<div class="prompt-actions">
+						<a href={item.playHref} data-agent-action="launch-workflow">Open in 3D Studio →</a>
+						<button type="button" data-agent-action="copy-workflow-prompt" onclick={() => copyRecipe(idx, item.prompt)}>
+							{copiedRecipeIdx === idx ? 'Copied prompt' : 'Copy agent prompt'}
+						</button>
+					</div>
+				</article>
+			{/each}
+		</div>
+	</section>
+
+	<section class="flow" aria-labelledby="flow-title">
+		<h2 id="flow-title">How an agent builds without ever opening Blender</h2>
+		<ol>
+			<li class="step">
+				<div class="step-head"><span class="n">1</span><h3>The agent edits semantically — nothing floats</h3></div>
+				<p>Parts attach to each other by surface side (<code>top</code>, <code>front</code>, <code>left</code>). Mirrored parts generate their own twin automatically.</p>
+				<pre><code>{edit}</code></pre>
+			</li>
+			<li class="step">
+				<div class="step-head"><span class="n">2</span><h3>It sees its work — and knows which part is which</h3></div>
+				<p>
+					<code>render</code> returns multi-angle orthographic + perspective views; <code>mode: "parts"</code> paints every part a distinct
+					color with a legend, while 9 critics flag buried, floating, low-contrast, or over-budget parts with <code>auto_fix</code> repairs.
+				</p>
+				<div class="pair">
+					<img src={data.shots.goblin} alt="The goblin, shaded, front and three-quarter views" loading="lazy" />
+					<img src={data.shots.parts} alt="The goblin with each part in its own colour and part-ID legend" loading="lazy" />
+				</div>
+			</li>
+			<li class="step">
+				<div class="step-head"><span class="n">3</span><h3>It animates by role — or retargets Mixamo &amp; .bvh MoCap</h3></div>
+				<p>
+					<code>walk</code>, <code>run</code>, <code>attack</code>, <code>jump</code>, and <code>idle</code> find the legs, plant the feet
+					on the ground, swing the arms, and bounce secondary parts on springs — or <code>retarget_animation</code> maps any external
+					<code>.bvh</code> / Mixamo <code>.glb</code> clip onto the rig.
+				</p>
+				<img src={data.shots.walk} alt="Six frames of the goblin walking with planted feet" loading="lazy" />
+			</li>
+			<li class="step">
+				<div class="step-head"><span class="n">4</span><h3>It ships straight to your engine or web component folder</h3></div>
+				<p>
+					Khronos-validated <code>.glb</code> with skinning, morphs, <code>SOCKET_*</code> attachment points, LODs, engine-named convex
+					colliders, playable Godot/Unity controllers, 1-draw-call shared texture atlases, or single-file Svelte / React / R3F components.
+				</p>
+			</li>
+		</ol>
+	</section>
+
+	<section class="actions" aria-labelledby="actions-title">
+		<h2 id="actions-title">16 procedural game actions from part roles</h2>
+		<p>
+			<code>attack</code>, <code>jump</code>, <code>sit</code>, <code>turn</code>, <code>die</code>, <code>fly</code>, <code>swim</code>,
+			and <code>drive</code> work on bipeds, quadrupeds, spiders, birds, and vehicles alike — driven by part roles, zero manual keyframing.
+		</p>
+		<img src={data.shots.actions} alt="Film strips of the biped attacking, jumping, sitting, turning and falling over" loading="lazy" />
+	</section>
 
 	<section class="sheet" aria-labelledby="sheet-title">
-		<h2 id="sheet-title" class="visually-hidden">The templates</h2>
+		<div class="strip-head" style="margin-bottom: var(--s4);">
+			<h2 id="sheet-title">{data.templates.length} critic-verified starter templates</h2>
+			<a href="/play">Edit any template live in /play →</a>
+		</div>
 		<ul>
 			{#each data.templates as t (t.id)}
 				<li>
-					<a href={`/docs/templates#${t.anchor}`} title={t.title}>
+					<a href={`/play?template=${t.id}`} title={`Open ${t.title} in 3D Studio`}>
 						<img src={t.src} alt={`${t.title}, rendered by Clayform`} width="256" height="256" loading="lazy" />
 						<span>{t.id}</span>
 					</a>
@@ -317,113 +374,71 @@
 			{/each}
 		</ul>
 		<p class="caption">
-			{data.templates.length} templates (including 6 photorealistic studio masterpieces), each passing every critic, all drawn by Clayform's
-			own zero-GPU renderers. Agents start from the closest one and edit it — or
-			<a href="/play">try all {data.templates.length} templates live in the browser 3D Studio</a>.
+			Every template passes all 9 Clayform critics and Khronos glTF 2.0 validation. Agents start from the closest template (or 7 parametric
+			macros: <code>building</code>, <code>vehicle</code>, <code>foliage</code>, <code>weapon</code>, <code>modular_wall</code>,
+			<code>biome_tile</code>, <code>ui_3d_icon</code>) and customize it in seconds.
+			<a href="/docs/templates">Browse full template reference →</a>
 		</p>
-	</section>
-
-	<section class="flow" aria-labelledby="flow-title">
-		<h2 id="flow-title">One edit, four looks at it</h2>
-		<ol>
-			<li class="step">
-				<div class="step-head"><span class="n">1</span><h3>The agent edits the scene</h3></div>
-				<p>Parts attach to each other by side, so nothing floats. Mirrored parts make their own twin.</p>
-				<pre><code>{edit}</code></pre>
-			</li>
-			<li class="step">
-				<div class="step-head"><span class="n">2</span><h3>It looks, and it knows which part is which</h3></div>
-				<p><code>render</code> returns the shaded model; <code>mode: "parts"</code> paints every part its own colour with a legend.</p>
-				<div class="pair">
-					<img src={data.shots.goblin} alt="The goblin, shaded, front and three-quarter views" loading="lazy" />
-					<img src={data.shots.parts} alt="The goblin with each part in its own colour" loading="lazy" />
-				</div>
-			</li>
-			<li class="step">
-				<div class="step-head"><span class="n">3</span><h3>It animates by intent</h3></div>
-				<p>
-					<code>walk</code> finds the legs, plants the feet and swings the arms. The ears follow through on a spring. The export carries
-					the walking speed so the feet stay put in your engine.
-				</p>
-				<img src={data.shots.walk} alt="Six frames of the goblin walking" loading="lazy" />
-			</li>
-			<li class="step">
-				<div class="step-head"><span class="n">4</span><h3>It exports for the game</h3></div>
-				<p>
-					glTF with materials, a skin and every clip, reduced to a triangle budget, with LODs, convex colliders named for your engine,
-					and a baked texture atlas if your engine ignores vertex colours. The Khronos validator checks every kind of export in the
-					test suite.
-				</p>
-			</li>
-		</ol>
-	</section>
-
-	<section class="actions" aria-labelledby="actions-title">
-		<h2 id="actions-title">Game actions from roles</h2>
-		<p>
-			<code>attack</code>, <code>jump</code>, <code>sit</code>, <code>turn</code> and <code>die</code> work on any model with legs, arms or a
-			head, because they are built from what each part is, not from keyframes.
-		</p>
-		<img src={data.shots.actions} alt="Film strips of the biped attacking, jumping, sitting, turning and falling over" loading="lazy" />
 	</section>
 
 	{#if data.showcase.length}
 		<section class="made" aria-labelledby="made-title">
-			<h2 id="made-title">Made with it</h2>
+			<h2 id="made-title">Proven in real browser &amp; indie games</h2>
 			{#each data.showcase as e (e.slug)}
 				<a class="made-shot" href="/showcase">
 					<img src={e.image} alt={e.imageAlt} loading="lazy" />
 				</a>
 				<p>
 					<strong>{e.name}</strong>: {e.clayform}
-					<a href="/showcase">See the showcase</a>
+					<a href="/showcase">See the showcase →</a>
 				</p>
 			{/each}
 		</section>
 	{/if}
 
 	<section class="more" aria-labelledby="more-title">
-		<h2 id="more-title">Full Blender-grade production depth — zero-GPU core, optional GPU physical studio</h2>
+		<h2 id="more-title">Everything your agent needs in one zero-GPU npm package</h2>
 		<dl>
 			<div>
-				<dt><a href="/docs/realism#1-physical-gltf-pbr-materials-khr_materials_">Hyper-Real Physical PBR</a></dt>
-				<dd>Refractive <code>transmission</code>, <code>ior</code>, Beer-Lambert <code>volume</code>, <code>clearcoat</code>, <code>sheen</code>, <code>iridescence</code>, and 21 surface presets (<code>glass</code>, <code>car_paint</code>, <code>velvet</code>, …).</dd>
+				<dt><a href="/docs/godot">Godot 4, Unity &amp; Unreal Sync</a></dt>
+				<dd><code>export_prefab</code> &amp; <code>sync_engine</code> emit <code>.tscn</code> + <code>.gd</code>, <code>Controller.cs</code>, <code>-convcolonly</code> / <code>UCX_</code> colliders, and Humanoid/Mixamo/UE5 bone names.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/realism#3-clean-quad-dominant-retopology--high-to-low-poly-normal-baking">Quad Retopo &amp; Normal Bake</a></dt>
-				<dd><code>retopo_scene</code> relaxes quad-dominant edge loops (<code>exportQuadObj</code>) and bakes High-to-Low tangent-space normal, AO, and ORM maps.</dd>
+				<dt><a href="/docs/web">Svelte, Next.js, R3F &amp; Threlte</a></dt>
+				<dd><code>export_web</code> generates interactive 3D heroes with <code>cursor-follow</code>, <code>scroll-story</code> keyframes, and part-anchored HTML <code>hotspots</code>.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/realism#4-conformal-lscm-uvs--projected-png-decals">Conformal UVs &amp; PNG Decals</a></dt>
-				<dd>Harmonic LSCM seam unwrapping (<code>uvMode: "conformal"</code>) for low-stretch curved surfaces plus bilinear RGBA <code>decals</code> projection.</dd>
+				<dt><a href="/docs/mcp-tools">1-Call Multi-Tier Variants</a></dt>
+				<dd><code>generate_variants</code> creates 2–8 critic-clean enemy/loot/theme tiers with <code>variants.json</code> and a 1-draw-call shared PBR atlas.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/realism#6-external-bvh-mocap--mixamo-glb-animation-retargeting">BVH &amp; Mixamo Retargeting</a></dt>
-				<dd>Import external <code>.bvh</code> MoCap or Mixamo/Quaternius <code>.glb</code> animations with automatic T-pose alignment and anti-foot-slide stride scaling.</dd>
+				<dt><a href="/docs/web">2D SVG → Beveled 3D</a></dt>
+				<dd><code>import_svg</code> parses Bezier/arc <code>&lt;svg&gt;</code> paths and carves interior holes automatically for 3D logos, badges, and UI icons.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/realism#2-procedural-sdf-curvature-edge-wear-cavity-dirt--hard-surface-cad">Curvature Weathering &amp; CAD</a></dt>
-				<dd>Analytic SDF Laplacian curvature edge-wear, cavity dirt &amp; moss, 45° <code>chamfer</code> Booleans, <code>panel_line</code> sculpts, and per-part <code>creaseAngle</code>.</dd>
+				<dt><a href="/docs/export">2.5D Sprite Sheets &amp; Voronoi Fracture</a></dt>
+				<dd><code>bake_spritesheet</code> renders 8-way pixel-art sheets + 2D normal maps + Godot <code>.tres</code>; <code>fracture_scene</code> builds intact, damaged &amp; shattered props.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/realism#5-curve-arrays-repeatpath-surface-shrinkwrap-wrap-fur-cards--collision-cloth">Fur, Cloth, Splines &amp; Wrap</a></dt>
-				<dd>3D skinned hair/fur/grass cards, SDF body-collision cloth drape, 3D Catmull-Rom <code>repeat.path</code> splines, and <code>wrap</code> surface shrinkwrap.</dd>
+				<dt><a href="/docs/realism#3-clean-quad-dominant-retopology--high-to-low-poly-normal-baking">Quad Retopo &amp; Normal Baking</a></dt>
+				<dd><code>retopo_scene</code> outputs 4-vertex Wavefront <code>.obj</code> quads, Conformal LSCM UVs, and High-to-Low tangent normal/AO/ORM maps.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/realism#7-optional-gpu-hyper-realistic-studio-s1444clayformstudio">Optional GPU Studio Tier</a></dt>
-				<dd><code>@s1444/clayform/studio</code> upgrades Three.js / R3F / Threlte to refractive <code>MeshPhysicalMaterial</code>, 2048px soft shadows, and <code>KHR_lights_punctual</code>.</dd>
+				<dt><a href="/docs/realism#6-external-bvh-mocap--mixamo-glb-animation-retargeting">BVH, Mixamo &amp; Static Auto-Rig</a></dt>
+				<dd><code>retarget_animation</code> maps external <code>.bvh</code> / Mixamo <code>.glb</code> clips without foot sliding; <code>rig_imported_mesh</code> rigs static meshes.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/web">Web Heroes &amp; SVG → 3D</a></dt>
-				<dd>Export interactive Svelte 5, Threlte, React, R3F, or HTML 3D components and extrude 2D <code>&lt;svg&gt;</code> logos with automatic hole carving.</dd>
+				<dt><a href="/docs/layouts">Multi-Object Worlds &amp; Physics Settle</a></dt>
+				<dd><code>set_layout</code> &amp; <code>create_asset_pack</code> assemble scenes with gravity settling, overlap checks, and GPU-instanced scene-graph <code>.glb</code>s.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/godot">Playable Prefabs &amp; 2.5D Sprites</a></dt>
-				<dd>Godot 4 (<code>.tscn</code> + <code>.gd</code>) &amp; Unity (<code>Controller.cs</code>) prefabs, instanced multi-node layout GLBs, 8-dir sprite sheets, and Voronoi fracture.</dd>
+				<dt><a href="/docs/cli-and-library">Node, Browser &amp; Edge SDKs</a></dt>
+				<dd>Run via stdio/HTTP MCP, CLI, Node SDK, or <code>@s1444/clayform/browser</code> inside Vite, SvelteKit, Next.js, and Cloudflare Workers.</dd>
 			</div>
 		</dl>
 		<p class="source">
-			Read the <a href="/docs">documentation</a> or the <a href={REPO} target="_blank" rel="noopener noreferrer">source on GitHub</a>.
+			Read the <a href="/docs">documentation</a>, compare token benchmarks on <a href="/benchmark">/benchmark</a>, or star the
+			<a href={REPO} target="_blank" rel="noopener noreferrer">source on GitHub</a>.
 		</p>
 	</section>
 </main>
@@ -434,16 +449,9 @@
 		margin: 0 auto;
 		padding: 0 var(--s5);
 	}
-	.visually-hidden {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-	}
 	.lead {
 		padding: var(--s9) 0 var(--s7);
-		max-width: 880px;
+		max-width: 920px;
 	}
 	.eyebrow {
 		margin: 0 0 var(--s4);
@@ -452,8 +460,8 @@
 	}
 	h1 {
 		margin: 0;
-		font-size: clamp(34px, 5.2vw, 58px);
-		line-height: 1.06;
+		font-size: clamp(34px, 5vw, 54px);
+		line-height: 1.08;
 		letter-spacing: -0.025em;
 		font-weight: 700;
 	}
@@ -462,13 +470,39 @@
 		font-size: 19px;
 		line-height: 1.55;
 		color: var(--ink-2);
-		max-width: 64ch;
+		max-width: 68ch;
 	}
-	.install {
+	.sub strong {
+		color: var(--ink);
+		font-weight: 600;
+	}
+	.client-tabs {
 		margin-top: var(--s6);
 		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.client-tabs button {
+		font: inherit;
+		font-size: 13px;
+		font-weight: 600;
+		padding: 6px 12px;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		background: var(--paper);
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+	.client-tabs button.active {
+		background: var(--ink);
+		border-color: var(--ink);
+		color: #fff;
+	}
+	.install {
+		margin-top: 8px;
+		display: flex;
 		align-items: stretch;
-		max-width: 760px;
+		max-width: 780px;
 		border: 1px solid var(--ink);
 		border-radius: var(--radius);
 		overflow: hidden;
@@ -500,21 +534,201 @@
 	.install button:hover {
 		background: #15317a;
 	}
-	.then {
-		margin: var(--s4) 0 0;
-		color: var(--ink-2);
-		font-size: 15px;
+	.install-hint {
+		margin: 8px 0 0;
+		font-size: 13px;
+		color: var(--ink-3);
 	}
-	.then em {
-		font-style: normal;
-		color: var(--ink);
+	.cta-row {
+		margin-top: var(--s5);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
 	}
-	.then a {
-		margin-left: var(--s2);
+	.cta-primary {
+		display: inline-flex;
+		align-items: center;
+		padding: 10px 18px;
+		border-radius: var(--radius);
+		background: var(--blue);
+		color: #fff;
 		font-weight: 600;
+		font-size: 15px;
+		text-decoration: none;
+	}
+	.cta-primary:hover {
+		background: #15317a;
+	}
+	.cta-secondary {
+		display: inline-flex;
+		align-items: center;
+		padding: 9px 14px;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		color: var(--ink);
+		background: #fff;
+		font-size: 14px;
+		font-weight: 500;
+		text-decoration: none;
+	}
+	.cta-secondary:hover {
+		border-color: var(--ink);
 	}
 
-	/* the contact sheet: renders edge to edge, no card chrome */
+	.pillars-section,
+	.recipes-section {
+		padding: var(--s7) 0;
+		border-top: 1px solid var(--rule);
+	}
+	.strip-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: 12px;
+		margin-bottom: var(--s4);
+	}
+	.strip-head h2 {
+		margin: 0;
+		font-size: 26px;
+	}
+	.strip-head a {
+		font-weight: 600;
+		font-size: 14px;
+		color: var(--blue);
+		text-decoration: none;
+	}
+	.section-lead {
+		margin: 0 0 var(--s5);
+		color: var(--ink-2);
+		max-width: 72ch;
+		font-size: 16px;
+		line-height: 1.55;
+	}
+	.workflow-banner {
+		width: 100%;
+		height: auto;
+		display: block;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		background: var(--paper);
+	}
+	.pillars-grid {
+		margin-top: var(--s5);
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+		gap: var(--s4);
+	}
+	.pillar-card {
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		padding: var(--s5);
+		background: #fff;
+		display: flex;
+		flex-direction: column;
+		gap: var(--s2);
+	}
+	.pillar-kicker {
+		font-family: var(--mono);
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--blue);
+	}
+	.pillar-card h3 {
+		margin: 0;
+		font-size: 19px;
+		line-height: 1.3;
+		color: var(--ink);
+	}
+	.pillar-card p {
+		margin: 0;
+		font-size: 14px;
+		line-height: 1.55;
+		color: var(--ink-2);
+	}
+	.pillar-list {
+		margin: var(--s2) 0 0;
+		padding-left: 18px;
+		font-size: 13px;
+		line-height: 1.55;
+		color: var(--ink-2);
+		display: grid;
+		gap: 4px;
+	}
+
+	.prompt-grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+		gap: var(--s4);
+	}
+	.prompt-card {
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		padding: var(--s4);
+		background: #fff;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.prompt-tag {
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--blue);
+	}
+	.prompt-card h3 {
+		margin: 0;
+		font-size: 17px;
+		color: var(--ink);
+	}
+	.prompt-text {
+		margin: 0;
+		font-size: 13.5px;
+		color: var(--ink-2);
+		line-height: 1.5;
+		flex: 1;
+	}
+	.prompt-outputs {
+		margin: 0;
+		padding-top: 6px;
+		border-top: 1px solid var(--line);
+		font-size: 12.5px;
+		color: var(--ink-2);
+	}
+	.prompt-outputs code {
+		font-size: 12px;
+	}
+	.prompt-actions {
+		margin-top: 4px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.prompt-actions a {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--blue);
+		text-decoration: none;
+	}
+	.prompt-actions button {
+		font: inherit;
+		font-size: 12px;
+		padding: 5px 10px;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		background: var(--paper);
+		color: var(--ink);
+		cursor: pointer;
+	}
+	.prompt-actions button:hover {
+		border-color: var(--ink);
+	}
+
+	.sheet {
+		padding-top: var(--s8);
+	}
 	.sheet ul {
 		list-style: none;
 		margin: 0 calc(-1 * var(--s5));
@@ -564,7 +778,8 @@
 		margin: 0 0 var(--s5);
 	}
 	.flow {
-		padding-top: var(--s9);
+		padding-top: var(--s8);
+		border-top: 1px solid var(--rule);
 	}
 	.flow ol {
 		list-style: none;
@@ -689,161 +904,6 @@
 		margin-top: var(--s6);
 		color: var(--ink-2);
 	}
-	.client-tabs {
-		margin-top: var(--s6);
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-	}
-	.client-tabs button {
-		font: inherit;
-		font-size: 13px;
-		font-weight: 600;
-		padding: 6px 12px;
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-		background: var(--paper);
-		color: var(--ink-2);
-		cursor: pointer;
-	}
-	.client-tabs button.active {
-		background: var(--ink);
-		border-color: var(--ink);
-		color: #fff;
-	}
-	.install {
-		margin-top: 8px;
-	}
-	.install-hint {
-		margin: 8px 0 0;
-		font-size: 13px;
-		color: var(--ink-3);
-	}
-	.cta-row {
-		margin-top: var(--s5);
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 10px;
-	}
-	.cta-primary {
-		display: inline-flex;
-		align-items: center;
-		padding: 10px 18px;
-		border-radius: var(--radius);
-		background: var(--blue);
-		color: #fff;
-		font-weight: 600;
-		font-size: 15px;
-		text-decoration: none;
-	}
-	.cta-primary:hover {
-		background: #15317a;
-	}
-	.cta-secondary {
-		display: inline-flex;
-		align-items: center;
-		padding: 9px 14px;
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-		color: var(--ink);
-		background: #fff;
-		font-size: 14px;
-		font-weight: 500;
-		text-decoration: none;
-	}
-	.cta-secondary:hover {
-		border-color: var(--ink);
-	}
-	.realism-strip {
-		padding: var(--s6) 0 var(--s7);
-		border-top: 1px solid var(--rule);
-	}
-	.strip-head {
-		display: flex;
-		justify-content: space-between;
-		align-items: baseline;
-		flex-wrap: wrap;
-		gap: 12px;
-		margin-bottom: var(--s4);
-	}
-	.strip-head h2 {
-		margin: 0;
-		font-size: 24px;
-	}
-	.strip-head a {
-		font-weight: 600;
-		font-size: 14px;
-		color: var(--blue);
-		text-decoration: none;
-	}
-	.realism-strip img {
-		width: 100%;
-		height: auto;
-		display: block;
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-		background: var(--paper);
-	}
-	.prompt-grid {
-		margin-top: var(--s5);
-		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-		gap: var(--s4);
-	}
-	.prompt-card {
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-		padding: var(--s4);
-		background: #fff;
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-	.prompt-tag {
-		font-size: 12px;
-		font-weight: 600;
-		color: var(--blue);
-	}
-	.prompt-card h3 {
-		margin: 0;
-		font-size: 16px;
-		color: var(--ink);
-	}
-	.prompt-text {
-		margin: 0;
-		font-size: 13px;
-		color: var(--ink-2);
-		line-height: 1.45;
-		flex: 1;
-	}
-	.prompt-actions {
-		margin-top: 8px;
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 8px;
-		flex-wrap: wrap;
-	}
-	.prompt-actions a {
-		font-size: 13px;
-		font-weight: 600;
-		color: var(--blue);
-		text-decoration: none;
-	}
-	.prompt-actions button {
-		font: inherit;
-		font-size: 12px;
-		padding: 5px 9px;
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-		background: var(--paper);
-		color: var(--ink);
-		cursor: pointer;
-	}
-	.prompt-actions button:hover {
-		border-color: var(--ink);
-	}
 	@media (max-width: 640px) {
 		main {
 			padding: 0 var(--s4);
@@ -857,41 +917,6 @@
 		.sheet ul {
 			margin: 0 calc(-1 * var(--s4));
 			grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
-		}
-		.install {
-			flex-direction: column;
-		}
-		.install code {
-			white-space: normal;
-			overflow-wrap: anywhere;
-			line-height: 1.5;
-		}
-		.install button {
-			border-left: 0;
-			border-top: 1px solid var(--ink);
-		}
-		.flow,
-		.actions,
-		.made,
-		.more {
-			padding-top: var(--s7);
-		}
-		section h2 {
-			font-size: 24px;
-		}
-		.step {
-			margin-left: 12px;
-			padding-left: var(--s4);
-		}
-		.n {
-			margin-left: calc(-1 * var(--s4) - 13px);
-		}
-		.step h3 {
-			font-size: 18px;
-		}
-		.step pre {
-			padding: var(--s3);
-			font-size: 12px;
 		}
 	}
 </style>

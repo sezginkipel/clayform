@@ -25,34 +25,33 @@ const STACK_NOTES: Record<ProjectStack, string> = {
 	unreal: `- Target engine: **Unreal Engine 5**.
 - Prefer \`sync_engine\` with \`engine: "unreal"\` and \`skeleton: "unreal"\` so \`UCX_\` convex collision hulls and UE5 Mannequin bone names import cleanly.`,
 	sveltekit: `- Target stack: **SvelteKit (Svelte 5)**.
-- Use \`export_web\` with \`format: "svelte"\` or \`"threlte"\` and \`interaction: "cursor-follow" | "scroll-rotate" | "hover-bounce" | "exploded"\` to generate drop-in 3D hero components, or import \`@s1444/clayform/browser\` + optional \`@s1444/clayform/studio\` client-side.
+- Use \`export_web\` with \`format: "svelte"\` or \`"threlte"\`, \`interaction: "cursor-follow" | "scroll-story" | "scroll-rotate" | "hover-bounce" | "exploded"\`, and optional \`hotspots: [{ part: "...", label: "..." }]\` to generate drop-in 3D hero components, or import \`@s1444/clayform/browser\` client-side.
 - Convert 2D brand SVGs/icons into beveled 3D hero assets with \`edit\` op \`import_svg\`.`,
 	nextjs: `- Target stack: **Next.js / React**.
-- Use \`export_web\` with \`format: "react"\` or \`"r3f"\` (\`'use client'\` TypeScript / React Three Fiber component) and \`interaction: "cursor-follow" | "scroll-rotate" | "exploded"\` for zero-friction 3D landing page heroes.
+- Use \`export_web\` with \`format: "react"\` or \`"r3f"\` (\`'use client'\` TypeScript / React Three Fiber component), \`interaction: "cursor-follow" | "scroll-story" | "exploded"\`, and optional \`hotspots\` for zero-friction 3D landing page heroes.
 - Convert 2D SVG logos/icons into beveled 3D meshes with \`import_svg\`.`,
 	threejs: `- Target stack: **Three.js / WebGL2**.
-- Export Khronos-valid \`.glb\` with \`export\` (supports \`KHR_materials_transmission\`, \`ior\`, \`volume\`, \`clearcoat\`, \`sheen\`, \`iridescence\`, \`KHR_lights_punctual\`) and upgrade loaded scenes with optional \`@s1444/clayform/studio\`.`,
-	generic: `- Export binary glTF 2.0 (\`.glb\`) via \`export\`, retopologize & bake normal maps via \`retopo_scene\`, retarget \`.bvh\`/\`.glb\` MoCap via \`retarget_animation\`, live-sync to Godot/Unity/Unreal via \`sync_engine\`, or generate Svelte/React/R3F/Threlte/HTML 3D components via \`export_web\`.`
+- Export Khronos-valid \`.glb\` with \`export\` (supports \`KHR_materials_*\`, \`KHR_lights_punctual\`) and upgrade loaded scenes with optional \`@s1444/clayform/studio\`.`,
+	generic: `- Run \`scan_project\` first to auto-detect Godot 4, Unity, Unreal, SvelteKit, Threlte, Next.js, R3F, or Astro and pick the right output folder and format automatically.`
 };
 
 function coreInstructions(stack: ProjectStack): string {
 	return `## Clayform 3D Agent Workflow
 
-Always use the **Clayform MCP** tools instead of writing raw vertex buffers or guessing 3D coordinates blindly:
+Always use the **Clayform MCP** tools instead of writing raw vertex buffers or blind Blender Python scripts:
 
-1. **Fast start — one-shot \`quick_create\`, templates, or macros**:
-   - Call \`quick_create\` with a natural-language description (e.g. \`"weathered cyberpunk knight with glass visor and cape"\`) to scaffold a critic-clean scene with physical PBR, weathering, and studio lighting in one call.
-   - Or call \`list_templates\` (47 verified templates) + \`new_scene\`, or \`edit\` with \`{ "op": "add_macro", "kind": "building" | "vehicle" | "foliage" | "weapon" | "modular_wall" | "biome_tile" | "ui_3d_icon", ... }\`.
-   - To turn a 2D icon or brand SVG into 3D, use \`{ "op": "import_svg", "id": "logo", "svg": "<svg>...</svg>", "depth": 0.08, "bevel": 0.006 }\`.
+1. **Auto-detect repo & fast start**:
+   - Call \`scan_project\` to detect the project's game engine or web framework and target asset folder.
+   - Call \`quick_create\` with a natural-language description (e.g. \`"medieval knight with cape"\`, \`"3D SaaS lightning icon"\`, \`"forest biome tile"\`), or \`list_templates\` (53 verified templates) + \`new_scene\`, or \`edit\` with \`add_macro\` / \`import_svg\`.
 2. **Place parts semantically, never floating**:
    - Attach parts via \`attach: { "to": "<part>", "side": "top|bottom|left|right|front|back", "embed": 0.25 }\`, \`wrap\` (SDF shrinkwrap), \`repeat.path\` (3D splines), and \`mirror: true\`.
 3. **Inspect visually & run self-healing critics**:
-   - After every \`edit\`, read the critic output and call \`render\` (use \`mode: "parts"\` for IDs) or \`beauty\` for shadow-mapped studio shots.
+   - After every \`edit\`, read the critic output and call \`render\` with \`mode: "parts"\` so every part is color-coded with an ID legend.
    - If critics suggest fixes (\`buried\`, \`too-small\`, \`cloth\`, \`colors-blend\`, \`over-budget\`, \`off-grid\`), call \`auto_fix\`.
-4. **Retopology, PBR, MoCap & destruction**:
-   - Use \`retopo_scene\` for quad-dominant low-poly topology + Conformal LSCM UVs + High-to-Low normal/AO/ORM map baking.
-   - Use \`retarget_animation\` to import external \`.bvh\` MoCap or Mixamo \`.glb\` animations onto any character.
-   - Need to animate an external static \`.glb\`/\`.obj\`? Call \`rig_imported_mesh\`. Need destructible props? Call \`fracture_scene\`.
+4. **Ship to Games or 3D Websites in one call**:
+   - **Multi-tier variants**: Call \`generate_variants\` (\`shared_atlas: 1024\`) to output 2..8 enemy/loot/theme variants + \`variants.json\` + 1-draw-call shared atlas.
+   - **Games**: Call \`export_prefab\` (Godot 4 \`.tscn\`+\`.gd\` or Unity \`Controller.cs\`), \`bake_spritesheet\` (8-dir 2.5D sprites + normal map + \`.tres\`), \`retarget_animation\` (\`.bvh\` / Mixamo \`.glb\`), \`retopo_scene\`, or \`fracture_scene\`.
+   - **3D Websites**: Call \`export_web\` (\`.svelte\`, \`.threlte.svelte\`, \`.tsx\`, \`.r3f.tsx\`, \`.html\`) with \`cursor-follow\`, \`scroll-story\`, and part-anchored \`hotspots\`.
 
 ### Stack-Specific Rules
 ${STACK_NOTES[stack]}`;

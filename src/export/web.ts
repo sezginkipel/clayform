@@ -11,7 +11,37 @@ import type { Build } from '../core/build.js';
 import { exportGlb, type GlbOptions } from './gltf.js';
 
 export type WebExportFormat = 'html' | 'svelte' | 'react' | 'r3f' | 'threlte';
-export type WebInteractionPreset = 'orbit' | 'cursor-follow' | 'scroll-rotate' | 'hover-bounce' | 'exploded';
+export type WebInteractionPreset = 'orbit' | 'cursor-follow' | 'scroll-rotate' | 'scroll-story' | 'hover-bounce' | 'exploded';
+
+export interface WebHotspot {
+	/** Semantic Clayform part ID (e.g. "head", "visor", "blade", "shield") — resolved automatically to exact 3D part center. */
+	part: string;
+	/** Short callout label displayed on the projected HTML badge. */
+	label: string;
+	/** Optional secondary detail text shown on hover/focus. */
+	detail?: string;
+}
+
+export interface WebScrollStage {
+	/** Normalized page scroll progress 0..1. */
+	progress: number;
+	/** Model yaw rotation in degrees. */
+	yaw: number;
+	/** Model pitch tilt in degrees (default 0). */
+	pitch?: number;
+	/** Camera distance multiplier (1 = default framing, <1 = zoom in). */
+	zoom?: number;
+	/** Part explosion factor 0..1 (default 0). */
+	explode?: number;
+}
+
+export interface ResolvedWebHotspot {
+	part: string;
+	label: string;
+	detail?: string;
+	/** Centered model-space anchor [x, y, z] matching the centered glTF pivot. */
+	anchor: [number, number, number];
+}
 
 export interface WebExportOptions {
 	format: WebExportFormat;
@@ -25,6 +55,10 @@ export interface WebExportOptions {
 	background?: string;
 	/** Auto-turntable speed in rad/s when idle (default 0.35; 0 disables). */
 	autoRotate?: number;
+	/** Optional semantic part callout pins projected from 3D part centers onto accessible HTML overlay badges. */
+	hotspots?: WebHotspot[];
+	/** Optional multi-keyframe scroll storytelling stages for `interaction: "scroll-story"`. */
+	scrollStages?: WebScrollStage[];
 	/** Embed `.glb` as base64 data URI so the output is 100% single-file drop-in (default true). */
 	embedGlb?: boolean;
 	/** External `.glb` URL path when `embedGlb: false` (e.g. "/models/hero.glb"). */
@@ -38,6 +72,46 @@ export interface WebExportResult {
 	filename: string;
 	code: string;
 	glbBytes: Uint8Array;
+	resolvedHotspots: ResolvedWebHotspot[];
+}
+
+export const DEFAULT_SCROLL_STAGES: WebScrollStage[] = [
+	{ progress: 0.0, yaw: -22, pitch: 8, zoom: 1.0, explode: 0 },
+	{ progress: 0.35, yaw: 65, pitch: 14, zoom: 0.84, explode: 0 },
+	{ progress: 0.7, yaw: 165, pitch: -6, zoom: 0.9, explode: 0.55 },
+	{ progress: 1.0, yaw: 338, pitch: 10, zoom: 1.0, explode: 0 }
+];
+
+/**
+ * Resolve semantic Clayform part names to centered 3D anchor coordinates (`[x, y, z]`)
+ * so AI agents never have to guess raw 3D coordinates when placing web callout pins.
+ */
+export function resolveWebHotspots(build: Build, hotspots: WebHotspot[] = []): ResolvedWebHotspot[] {
+	if (!hotspots.length) return [];
+	const cx = (build.min[0] + build.max[0]) * 0.5;
+	const cy = (build.min[1] + build.max[1]) * 0.5;
+	const cz = (build.min[2] + build.max[2]) * 0.5;
+	const prims = build.compiled.prims.filter((p) => p.op === 'add');
+
+	return hotspots.map((h) => {
+		const target = h.part.toLowerCase().trim();
+		const exact =
+			prims.find((p) => p.id.toLowerCase() === target) ??
+			prims.find((p) => p.id.toLowerCase().includes(target) || (p.part.role ?? '').toLowerCase() === target) ??
+			prims[0];
+		if (!exact) {
+			return { part: h.part, label: h.label, detail: h.detail, anchor: [0, (build.max[1] - cy) * 0.5, 0] };
+		}
+		const wx = exact.pos[0] + build.offset[0] - cx;
+		const wy = exact.pos[1] + build.offset[1] - cy;
+		const wz = exact.pos[2] + build.offset[2] - cz;
+		return {
+			part: exact.id,
+			label: h.label,
+			detail: h.detail,
+			anchor: [+wx.toFixed(4), +wy.toFixed(4), +wz.toFixed(4)]
+		};
+	});
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -71,7 +145,17 @@ function toKebabCase(name: string): string {
 }
 
 /** Shared runtime logic embedded inside generated Svelte/React/WebComponent files. */
-function viewerBootBody(srcExpr: string, opts: { interaction: WebInteractionPreset; clip: string; bg: string; autoRotate: number }): string {
+function viewerBootBody(
+	srcExpr: string,
+	opts: {
+		interaction: WebInteractionPreset;
+		clip: string;
+		bg: string;
+		autoRotate: number;
+		hotspots: ResolvedWebHotspot[];
+		scrollStages: WebScrollStage[];
+	}
+): string {
 	return `
 	const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 	const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: ${opts.bg === 'transparent'} });
@@ -93,7 +177,22 @@ function viewerBootBody(srcExpr: string, opts: { interaction: WebInteractionPres
 	const pivot = new THREE.Group();
 	scene.add(pivot);
 
+	const HOTSPOTS = ${JSON.stringify(opts.hotspots)};
+	const SCROLL_STAGES = ${JSON.stringify(opts.scrollStages)};
+	const hotspotEls = HOTSPOTS.map((hs) => {
+		const el = document.createElement('button');
+		el.type = 'button';
+		el.dataset.clayformHotspot = hs.part;
+		el.setAttribute('aria-label', hs.detail ? hs.label + ': ' + hs.detail : hs.label);
+		el.title = hs.detail || hs.label;
+		el.textContent = hs.label;
+		el.style.cssText = 'position:absolute;left:0;top:0;transform:translate(-50%,-50%);padding:4px 9px;border-radius:999px;border:1px solid rgba(17,24,39,0.22);background:rgba(255,255,255,0.92);color:#111827;font:600 12px/1.2 system-ui,sans-serif;pointer-events:auto;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.08);white-space:nowrap;';
+		container.appendChild(el);
+		return { hs, el, vec: new THREE.Vector3(hs.anchor[0], hs.anchor[1], hs.anchor[2]) };
+	});
+
 	let mixer = null;
+	let baseRadius = 1;
 	const childRest = [];
 	let pointerX = 0, pointerY = 0, hovered = false, scrollProgress = 0, visible = true;
 
@@ -127,6 +226,7 @@ function viewerBootBody(srcExpr: string, opts: { interaction: WebInteractionPres
 
 	window.addEventListener('pointermove', onPointerMove, { passive: true });
 	window.addEventListener('scroll', onScroll, { passive: true });
+	onScroll();
 	container.addEventListener('pointerenter', onEnter);
 	container.addEventListener('pointerleave', onLeave);
 
@@ -136,17 +236,17 @@ function viewerBootBody(srcExpr: string, opts: { interaction: WebInteractionPres
 		const box = new THREE.Box3().setFromObject(root);
 		const center = box.getCenter(new THREE.Vector3());
 		const size = box.getSize(new THREE.Vector3());
-		const radius = Math.max(0.1, size.length() * 0.5);
+		baseRadius = Math.max(0.1, size.length() * 0.5);
 		root.position.sub(center);
 		pivot.add(root);
 
-		camera.position.set(radius * 1.35, radius * 0.7, radius * 2.15);
+		camera.position.set(baseRadius * 1.35, baseRadius * 0.7, baseRadius * 2.15);
 		camera.lookAt(0, 0, 0);
 
 		root.children.forEach((ch) => {
 			const dir = ch.position.clone();
 			if (dir.lengthSq() < 1e-5) dir.set(0, 1, 0);
-			childRest.push({ node: ch, pos: ch.position.clone(), dir: dir.normalize().multiplyScalar(radius * 0.45) });
+			childRest.push({ node: ch, pos: ch.position.clone(), dir: dir.normalize().multiplyScalar(baseRadius * 0.45) });
 		});
 
 		if (gltf.animations && gltf.animations.length > 0 && !prefersReduced) {
@@ -160,6 +260,7 @@ function viewerBootBody(srcExpr: string, opts: { interaction: WebInteractionPres
 	let bouncePhase = 0;
 	const mode = ${JSON.stringify(opts.interaction)};
 	const spin = prefersReduced ? 0 : ${opts.autoRotate};
+	const projTmp = new THREE.Vector3();
 
 	renderer.setAnimationLoop((now) => {
 		if (!visible || document.hidden) { last = now; return; }
@@ -173,6 +274,29 @@ function viewerBootBody(srcExpr: string, opts: { interaction: WebInteractionPres
 				pivot.rotation.x += (pointerY * 0.28 - pivot.rotation.x) * 0.08;
 			} else if (mode === 'scroll-rotate') {
 				pivot.rotation.y = scrollProgress * Math.PI * 2;
+			} else if (mode === 'scroll-story' && SCROLL_STAGES.length >= 2) {
+				let a = SCROLL_STAGES[0], b = SCROLL_STAGES[SCROLL_STAGES.length - 1];
+				for (let i = 0; i < SCROLL_STAGES.length - 1; i++) {
+					if (scrollProgress >= SCROLL_STAGES[i].progress && scrollProgress <= SCROLL_STAGES[i + 1].progress) {
+						a = SCROLL_STAGES[i];
+						b = SCROLL_STAGES[i + 1];
+						break;
+					}
+				}
+				const span = Math.max(1e-4, b.progress - a.progress);
+				const u = Math.min(1, Math.max(0, (scrollProgress - a.progress) / span));
+				const s = u * u * (3 - 2 * u);
+				const yawDeg = a.yaw + (b.yaw - a.yaw) * s;
+				const pitchDeg = (a.pitch || 0) + ((b.pitch || 0) - (a.pitch || 0)) * s;
+				const zoom = (a.zoom || 1) + ((b.zoom || 1) - (a.zoom || 1)) * s;
+				const exp = (a.explode || 0) + ((b.explode || 0) - (a.explode || 0)) * s;
+				pivot.rotation.y += ((yawDeg * Math.PI) / 180 - pivot.rotation.y) * 0.14;
+				pivot.rotation.x += ((pitchDeg * Math.PI) / 180 - pivot.rotation.x) * 0.14;
+				camera.position.set(baseRadius * 1.35 * zoom, baseRadius * 0.7 * zoom, baseRadius * 2.15 * zoom);
+				camera.lookAt(0, 0, 0);
+				for (const item of childRest) {
+					item.node.position.lerpVectors(item.pos, item.pos.clone().add(item.dir), exp);
+				}
 			} else if (mode === 'hover-bounce') {
 				pivot.rotation.y += dt * spin;
 				bouncePhase = hovered ? bouncePhase + dt * 7 : bouncePhase * 0.9;
@@ -187,7 +311,22 @@ function viewerBootBody(srcExpr: string, opts: { interaction: WebInteractionPres
 				pivot.rotation.y += dt * spin;
 			}
 		}
+
 		renderer.render(scene, camera);
+
+		if (hotspotEls.length) {
+			const w = container.clientWidth || 320;
+			const h = container.clientHeight || 320;
+			pivot.updateMatrixWorld();
+			for (const item of hotspotEls) {
+				projTmp.copy(item.vec).applyMatrix4(pivot.matrixWorld).project(camera);
+				const sx = (projTmp.x * 0.5 + 0.5) * w;
+				const sy = (-projTmp.y * 0.5 + 0.5) * h;
+				item.el.style.display = projTmp.z > 1 ? 'none' : 'block';
+				item.el.style.left = sx.toFixed(1) + 'px';
+				item.el.style.top = sy.toFixed(1) + 'px';
+			}
+		}
 	});
 
 	const dispose = () => {
@@ -198,6 +337,9 @@ function viewerBootBody(srcExpr: string, opts: { interaction: WebInteractionPres
 		window.removeEventListener('scroll', onScroll);
 		container.removeEventListener('pointerenter', onEnter);
 		container.removeEventListener('pointerleave', onLeave);
+		for (const item of hotspotEls) {
+			if (item.el.parentNode === container) container.removeChild(item.el);
+		}
 		renderer.dispose();
 		if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement);
 	};`;
@@ -209,6 +351,11 @@ export function exportWebComponent(build: Build, opts: WebExportOptions): WebExp
 	const clip = opts.clip ?? build.compiled.scene.clips?.[0]?.id ?? '';
 	const bg = opts.background ?? 'transparent';
 	const autoRotate = opts.autoRotate ?? 0.35;
+	const resolvedHotspots = resolveWebHotspots(build, opts.hotspots ?? []);
+	const scrollStages =
+		opts.scrollStages && opts.scrollStages.length >= 2
+			? [...opts.scrollStages].sort((a, b) => a.progress - b.progress)
+			: DEFAULT_SCROLL_STAGES;
 	const embed = opts.embedGlb !== false;
 	const pascal = toPascalCase(opts.componentName ?? build.compiled.scene.name);
 	const tagName = toKebabCase(opts.componentName ?? build.compiled.scene.name);
@@ -229,7 +376,7 @@ export function exportWebComponent(build: Build, opts: WebExportOptions): WebExp
 	let container: HTMLDivElement | undefined = $state();
 
 	onMount(() => {
-		if (!container) return;${viewerBootBody('src', { interaction, clip, bg, autoRotate })}
+		if (!container) return;${viewerBootBody('src', { interaction, clip, bg, autoRotate, hotspots: resolvedHotspots, scrollStages })}
 		return dispose;
 	});
 </script>
@@ -244,7 +391,7 @@ export function exportWebComponent(build: Build, opts: WebExportOptions): WebExp
 	style="width: 100%; height: 100%; min-height: 320px; position: relative; overflow: hidden;"
 ></div>
 `;
-		return { format: 'svelte', filename: `${pascal}.svelte`, code, glbBytes };
+		return { format: 'svelte', filename: `${pascal}.svelte`, code, glbBytes, resolvedHotspots };
 	}
 
 	if (opts.format === 'react') {
@@ -273,7 +420,7 @@ export function ${pascal}({
 
 	useEffect(() => {
 		const container = containerRef.current;
-		if (!container) return;${viewerBootBody('src', { interaction, clip, bg, autoRotate })}
+		if (!container) return;${viewerBootBody('src', { interaction, clip, bg, autoRotate, hotspots: resolvedHotspots, scrollStages })}
 		return dispose;
 	}, [src]);
 
@@ -292,7 +439,7 @@ export function ${pascal}({
 
 export default ${pascal};
 `;
-		return { format: 'react', filename: `${pascal}.tsx`, code, glbBytes };
+		return { format: 'react', filename: `${pascal}.tsx`, code, glbBytes, resolvedHotspots };
 	}
 
 	if (opts.format === 'r3f') {
@@ -306,10 +453,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 export type ${pascal}R3FProps = ThreeElements['group'] & {
 	src?: string;
 	clip?: string;
-	interaction?: ${JSON.stringify(interaction)} | 'orbit' | 'cursor-follow' | 'scroll-rotate' | 'hover-bounce' | 'exploded';
+	interaction?: ${JSON.stringify(interaction)} | 'orbit' | 'cursor-follow' | 'scroll-rotate' | 'scroll-story' | 'hover-bounce' | 'exploded';
 	autoRotate?: number;
 };
 
+export const ${pascal.toUpperCase()}_HOTSPOTS = ${JSON.stringify(resolvedHotspots)};
+const SCROLL_STAGES = ${JSON.stringify(scrollStages)};
 const DEFAULT_MODEL_SRC = ${JSON.stringify(dataUri)};
 
 /**
@@ -366,9 +515,27 @@ export function ${pascal}({
 		if (interaction === 'cursor-follow') {
 			pivot.rotation.y += (state.pointer.x * 0.55 - pivot.rotation.y) * 0.08;
 			pivot.rotation.x += (-state.pointer.y * 0.28 - pivot.rotation.x) * 0.08;
-		} else if (interaction === 'scroll-rotate' && typeof window !== 'undefined') {
+		} else if ((interaction === 'scroll-rotate' || interaction === 'scroll-story') && typeof window !== 'undefined') {
 			const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-			pivot.rotation.y = (window.scrollY / maxScroll) * Math.PI * 2;
+			const sp = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+			if (interaction === 'scroll-story' && SCROLL_STAGES.length >= 2) {
+				let a = SCROLL_STAGES[0], b = SCROLL_STAGES[SCROLL_STAGES.length - 1];
+				for (let i = 0; i < SCROLL_STAGES.length - 1; i++) {
+					if (sp >= SCROLL_STAGES[i].progress && sp <= SCROLL_STAGES[i + 1].progress) {
+						a = SCROLL_STAGES[i];
+						b = SCROLL_STAGES[i + 1];
+						break;
+					}
+				}
+				const u = Math.min(1, Math.max(0, (sp - a.progress) / Math.max(1e-4, b.progress - a.progress)));
+				const s = u * u * (3 - 2 * u);
+				const yawDeg = a.yaw + (b.yaw - a.yaw) * s;
+				const pitchDeg = (a.pitch || 0) + ((b.pitch || 0) - (a.pitch || 0)) * s;
+				pivot.rotation.y += ((yawDeg * Math.PI) / 180 - pivot.rotation.y) * 0.14;
+				pivot.rotation.x += ((pitchDeg * Math.PI) / 180 - pivot.rotation.x) * 0.14;
+			} else {
+				pivot.rotation.y = sp * Math.PI * 2;
+			}
 		} else if (interaction === 'hover-bounce') {
 			pivot.rotation.y += dt * autoRotate;
 			bounceRef.current = hovered ? bounceRef.current + dt * 7 : bounceRef.current * 0.9;
@@ -395,7 +562,7 @@ export function ${pascal}({
 
 export default ${pascal};
 `;
-		return { format: 'r3f', filename: `${pascal}.r3f.tsx`, code, glbBytes };
+		return { format: 'r3f', filename: `${pascal}.r3f.tsx`, code, glbBytes, resolvedHotspots };
 	}
 
 	if (opts.format === 'threlte') {
@@ -404,6 +571,8 @@ export default ${pascal};
 	import * as THREE from 'three';
 	import { T, useTask } from '@threlte/core';
 	import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+	const SCROLL_STAGES = ${JSON.stringify(scrollStages)};
 
 	let {
 		src = ${JSON.stringify(dataUri)},
@@ -463,9 +632,25 @@ export default ${pascal};
 		if (interaction === 'cursor-follow') {
 			pivot.rotation.y += (pointerX * 0.55 - pivot.rotation.y) * 0.08;
 			pivot.rotation.x += (pointerY * 0.28 - pivot.rotation.x) * 0.08;
-		} else if (interaction === 'scroll-rotate') {
+		} else if (interaction === 'scroll-rotate' || interaction === 'scroll-story') {
 			const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-			pivot.rotation.y = (window.scrollY / maxScroll) * Math.PI * 2;
+			const sp = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+			if (interaction === 'scroll-story' && SCROLL_STAGES.length >= 2) {
+				let a = SCROLL_STAGES[0], b = SCROLL_STAGES[SCROLL_STAGES.length - 1];
+				for (let i = 0; i < SCROLL_STAGES.length - 1; i++) {
+					if (sp >= SCROLL_STAGES[i].progress && sp <= SCROLL_STAGES[i + 1].progress) {
+						a = SCROLL_STAGES[i];
+						b = SCROLL_STAGES[i + 1];
+						break;
+					}
+				}
+				const u = Math.min(1, Math.max(0, (sp - a.progress) / Math.max(1e-4, b.progress - a.progress)));
+				const s = u * u * (3 - 2 * u);
+				pivot.rotation.y += (((a.yaw + (b.yaw - a.yaw) * s) * Math.PI) / 180 - pivot.rotation.y) * 0.14;
+				pivot.rotation.x += ((((a.pitch || 0) + ((b.pitch || 0) - (a.pitch || 0)) * s) * Math.PI) / 180 - pivot.rotation.x) * 0.14;
+			} else {
+				pivot.rotation.y = sp * Math.PI * 2;
+			}
 		} else if (interaction === 'hover-bounce') {
 			pivot.rotation.y += dt * autoRotate;
 			bouncePhase = hovered ? bouncePhase + dt * 7 : bouncePhase * 0.9;
@@ -492,7 +677,7 @@ export default ${pascal};
 	</T.Group>
 </T.Group>
 `;
-		return { format: 'threlte', filename: `${pascal}.threlte.svelte`, code, glbBytes };
+		return { format: 'threlte', filename: `${pascal}.threlte.svelte`, code, glbBytes, resolvedHotspots };
 	}
 
 	// Standalone <clayform-model> Custom Element HTML snippet
@@ -500,7 +685,7 @@ export default ${pascal};
 <${tagName}
 	role="img"
 	aria-label=${JSON.stringify(`${build.compiled.scene.name} 3D model`)}
-	style="display: block; width: 100%; height: 420px;"
+	style="display: block; width: 100%; height: 420px; position: relative; overflow: hidden;"
 ></${tagName}>
 
 <script type="importmap">
@@ -519,7 +704,7 @@ const MODEL_SRC = ${JSON.stringify(dataUri)};
 
 class ${pascal}Element extends HTMLElement {
 	connectedCallback() {
-		const container = this;${viewerBootBody('this.getAttribute("src") || MODEL_SRC', { interaction, clip, bg, autoRotate })}
+		const container = this;${viewerBootBody('this.getAttribute("src") || MODEL_SRC', { interaction, clip, bg, autoRotate, hotspots: resolvedHotspots, scrollStages })}
 		this._dispose = dispose;
 	}
 	disconnectedCallback() {
@@ -532,5 +717,5 @@ if (!customElements.get(${JSON.stringify(tagName)})) {
 }
 </script>
 `;
-	return { format: 'html', filename: `${tagName}.html`, code, glbBytes };
+	return { format: 'html', filename: `${tagName}.html`, code, glbBytes, resolvedHotspots };
 }
