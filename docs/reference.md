@@ -139,6 +139,11 @@ A target can also be `{ "point": [x, y, z] }` in world space.
 | `sheen` | number (≥0, ≤1) | velvet / microfiber grazing sheen 0..1 (exports KHR_materials_sheen) |
 | `sheenColor` | string | sheen tint color |
 | `iridescence` | number (≥0, ≤1) | thin-film soap/visor/crystal iridescence 0..1 (exports KHR_materials_iridescence) |
+| `subsurface` | number (≥0, ≤1) | translucent subsurface light scattering 0..1 for jade, skin, wax, marble, porcelain, leaves |
+| `subsurfaceColor` | string | internal subsurface scatter tint color (default warmer/richer base color) |
+| `anisotropy` | number (≥0, ≤1) | directional brushed-metal / spun-dial highlight stretch 0..1 (exports KHR_materials_anisotropy) |
+| `anisotropyRotation` | number (≥-180, ≤180) | anisotropy brush angle in degrees -180..180 |
+| `dispersion` | number (≥0, ≤2) | chromatic prism dispersion in crystal/diamond glass 0..2 (exports KHR_materials_dispersion) |
 | `weathering` | object | procedural SDF curvature edge-wear, cavity dirt, and top-down moss/dust |
 | `preset` | object | a named surface: the colour becomes that material, with its grooves and, in textured exports, its relief and shine |
 

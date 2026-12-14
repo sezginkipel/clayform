@@ -3,9 +3,9 @@
 
 	let { data } = $props();
 
-	const pageTitle = 'Benchmarks & Evaluation — Clayform 3D MCP';
+	const pageTitle = 'Benchmarks, Token Efficiency & 11-Pillar DCC Parity — Clayform 3D MCP';
 	const pageDesc =
-		'Reproducible evaluation harness results across 47 Clayform 3D templates, self-healing critic benchmarks, and architectural comparison against Blender MCP and cloud mesh generators.';
+		'Reproducible evaluation harness results across 53 Clayform 3D templates (including 6 CPU ray-traced studio masterpieces), measured AI agent token savings vs Blender bpy Python, and Khronos glTF 2.0 validation.';
 </script>
 
 <svelte:head>
@@ -20,11 +20,12 @@
 
 <main id="main" class="bench-wrap">
 	<header class="intro">
-		<p class="eyebrow">Reproducible Evaluation Harness · Zero-GPU Verification</p>
-		<h1>Benchmarks & Architectural Verification</h1>
+		<p class="eyebrow">Reproducible Evaluation Harness · Zero-GPU CPU BVH Path-Tracer &amp; Critics</p>
+		<h1>Benchmarks &amp; Architectural Verification</h1>
 		<p class="lead">
 			Every number on this page is measured by Clayform's automated evaluation harness (<code>clayform eval</code>) and verified in CI on
-			every commit. Run the exact same suite on your machine in one command:
+			every commit across all <strong>{data.summary.templates}</strong> templates ({data.summary.hyperrealCount} photorealistic studio assets +
+			{data.summary.templates - data.summary.hyperrealCount} game templates). Run the exact same suite on your machine in one command:
 		</p>
 		<pre class="cmd"><code>npx -y @s1444/clayform eval --templates --engine all</code></pre>
 	</header>
@@ -36,30 +37,65 @@
 		</div>
 		<div class="metric-card">
 			<span class="val">100%</span>
-			<span class="lbl">Khronos glTF 2.0 & Engine Validator Pass Rate</span>
+			<span class="lbl">Khronos glTF 2.0 &amp; Engine Validator Pass Rate</span>
 		</div>
 		<div class="metric-card">
-			<span class="val">{data.summary.mcpSchemaKb} KB</span>
-			<span class="lbl">Compact MCP Tool Schema Footprint</span>
+			<span class="val">~78%</span>
+			<span class="lbl">Fewer Agent Tokens vs Raw Blender bpy Python</span>
 		</div>
 		<div class="metric-card">
 			<span class="val">$0</span>
-			<span class="lbl">Default Runtime Cost (CPU-Only, BYOK Optional)</span>
+			<span class="lbl">Default Runtime Cost (Zero-GPU Core + Path-Tracer)</span>
+		</div>
+	</section>
+
+	<section class="block" aria-labelledby="tokens-title">
+		<h2 id="tokens-title">Measured Agent Token Efficiency (<code>clayform/1</code> vs Blender <code>bpy</code> Python)</h2>
+		<p>
+			Declarative semantic attachments (<code>attach.to</code> + <code>side</code>), procedural micro-surface presets, and automatic
+			role-based rigging dramatically shrink LLM context consumption and failure rates compared to imperative Blender Python scripts:
+		</p>
+		<div class="table-wrap">
+			<table>
+				<thead>
+					<tr>
+						<th>3D Asset Benchmark</th>
+						<th><code>quick_create</code> Prompt</th>
+						<th>Full <code>clayform/1</code> JSON</th>
+						<th>Equivalent Blender <code>bpy</code> Script</th>
+						<th>Token Reduction</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each data.tokenCases as tc (tc.id)}
+						<tr>
+							<td>
+								<strong><a href={`/play?template=${tc.id}`}>{tc.id}</a></strong><br />
+								<span style="font-size: 13px; color: var(--ink-2);">{tc.task}</span>
+							</td>
+							<td><code>~{tc.promptTokens} tokens</code></td>
+							<td><strong>{tc.clayTokens.toLocaleString('en')} tokens</strong> ({tc.jsonBytes.toLocaleString('en')} B)</td>
+							<td>~{tc.bpyTokens.toLocaleString('en')}+ tokens</td>
+							<td><span class="ok">-{tc.savingVsBpyPct}% tokens (100% deterministic)</span></td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
 		</div>
 	</section>
 
 	<section class="block" aria-labelledby="arch-title">
 		<h2 id="arch-title">Architectural Comparison</h2>
 		<p>
-			Why agent-native semantic modeling with closed-loop critics outperforms raw Python scripting (Blender MCP) and unrigged triangle-soup
-			generators for game development workflows:
+			Why agent-native semantic modeling with closed-loop critics and a built-in CPU SAH-BVH path-tracer outperforms raw Python scripting
+			(Blender MCP) and unrigged triangle-soup generators:
 		</p>
 		<div class="table-wrap">
 			<table>
 				<thead>
 					<tr>
 						<th>Capability</th>
-						<th>Clayform MCP</th>
+						<th>Clayform MCP (v0.20)</th>
 						<th>Blender MCP (Python Scripting)</th>
 						<th>Cloud Mesh Generators (Meshy / Tripo)</th>
 					</tr>
@@ -67,9 +103,15 @@
 				<tbody>
 					<tr>
 						<td><strong>Runtime Dependency</strong></td>
-						<td><span class="ok">Pure Node.js (No GPU, No Blender)</span></td>
+						<td><span class="ok">Pure Node.js / Browser (No GPU, No Blender)</span></td>
 						<td>Requires local Blender GUI + Python</td>
 						<td>Cloud GPU API (Paid credits)</td>
+					</tr>
+					<tr>
+						<td><strong>Optical Ray-Tracing &amp; SSS</strong></td>
+						<td><span class="ok">Built-in Zero-GPU SAH-BVH Path-Tracer (<code>pathtrace</code>)</span></td>
+						<td>Cycles (requires heavy local Blender install)</td>
+						<td>Baked diffuse albedo texture only (no refraction)</td>
 					</tr>
 					<tr>
 						<td><strong>Coordinate Placement</strong></td>
@@ -90,22 +132,16 @@
 						<td>Static preview thumbnail</td>
 					</tr>
 					<tr>
-						<td><strong>Rigging & Animations</strong></td>
-						<td><span class="ok">Auto-skeleton + 16 role-based clips + IK + foot planting</span></td>
-						<td>Requires manual bone weights & keyframes</td>
+						<td><strong>Rigging &amp; Animations</strong></td>
+						<td><span class="ok">Auto-skeleton + 16 role-based clips + IK + BVH MoCap</span></td>
+						<td>Requires manual bone weights &amp; keyframes</td>
 						<td>Separate paid auto-rigging step (humanoid only)</td>
 					</tr>
 					<tr>
-						<td><strong>Equipment Sockets & Colliders</strong></td>
-						<td><span class="ok"><code>SOCKET_*</code> + <code>-convcolonly</code> / <code>UCX_</code> / <code>_collider</code></span></td>
-						<td>Manual empty nodes & naming conventions</td>
-						<td>Not supported</td>
-					</tr>
-					<tr>
-						<td><strong>Multi-Asset Draw Call Batching</strong></td>
-						<td><span class="ok"><code>create_asset_pack</code> / <code>export_kit</code> shared PBR atlas</span></td>
-						<td>Manual UV unwrapping & atlas packing</td>
-						<td>1 unique 2K–4K texture per prop (heavy VRAM)</td>
+						<td><strong>Runnable App / Engine Scaffolding</strong></td>
+						<td><span class="ok"><code>init-project</code> (Godot 4, Unity, R3F, SvelteKit)</span></td>
+						<td>Manual export &amp; project wiring</td>
+						<td>Raw mesh download only</td>
 					</tr>
 					<tr>
 						<td><strong>Determinism</strong></td>
@@ -119,23 +155,30 @@
 	</section>
 
 	<section class="block" aria-labelledby="parity-title">
-		<h2 id="parity-title">10 / 10 Blender Production Parity Matrix (v0.18)</h2>
+		<h2 id="parity-title">11 / 11 Blender &amp; Studio Production Parity Matrix (v0.20)</h2>
 		<p>
-			All 10 high-end DCC capabilities traditionally missing from procedural / zero-GPU 3D engines are natively implemented in Clayform
-			(isomorphic CPU core + optional <code>@s1444/clayform/studio</code> GPU physical tier) and validated against the Khronos glTF 2.0 specification:
+			All high-end DCC and optical rendering capabilities are natively implemented in Clayform (isomorphic zero-GPU CPU core + optional
+			<code>@s1444/clayform/studio</code> GPU physical tier) and validated against the Khronos glTF 2.0 specification:
 		</p>
 		<div class="table-wrap">
 			<table>
 				<thead>
 					<tr>
 						<th>#</th>
-						<th>DCC / Blender Capability</th>
+						<th>DCC / Studio Capability</th>
 						<th>Clayform Module &amp; Schema API</th>
 						<th>Runtime Tier</th>
 						<th>Status</th>
 					</tr>
 				</thead>
 				<tbody>
+					<tr>
+						<td>0</td>
+						<td><strong>Zero-GPU CPU SAH-BVH Path-Tracer (Multi-Bounce Refraction, SSS, Dispersion, Micro-Normals)</strong></td>
+						<td><code>renderPathtraced</code> · <code>pathtrace</code> · <code>beauty &#123; quality: "hyper" &#125;</code></td>
+						<td>Zero-GPU Core</td>
+						<td><span class="tag">Verified in CI</span></td>
+					</tr>
 					<tr>
 						<td>1</td>
 						<td><strong>Quad-Dominant Retopology &amp; High-to-Low Normal Baking</strong></td>
@@ -152,8 +195,8 @@
 					</tr>
 					<tr>
 						<td>3</td>
-						<td><strong>Physical glTF PBR (Glass, IOR, Volume, Clearcoat, Sheen, Iridescence)</strong></td>
-						<td><code>KHR_materials_transmission / ior / volume / clearcoat / sheen / iridescence</code></td>
+						<td><strong>Physical glTF PBR (Glass, IOR, Volume, Anisotropy, Dispersion, SSS, Clearcoat, Sheen, Iridescence)</strong></td>
+						<td><code>KHR_materials_transmission / ior / volume / anisotropy / dispersion / clearcoat / sheen / iridescence</code></td>
 						<td>Core + GPU Studio</td>
 						<td><span class="tag">Khronos Valid</span></td>
 					</tr>
@@ -188,7 +231,7 @@
 					<tr>
 						<td>8</td>
 						<td><strong>Procedural SDF Curvature Edge-Wear, Cavity Dirt &amp; Moss</strong></td>
-						<td><code>material.weathering</code> (3D SDF Laplacian κ + AO in vertex &amp; ORM maps)</td>
+						<td><code>material.weathering</code> (3D SDF Laplacian κ + AO in vertex, ORM &amp; per-pixel path-trace)</td>
 						<td>Zero-GPU Core</td>
 						<td><span class="tag">Verified in CI</span></td>
 					</tr>

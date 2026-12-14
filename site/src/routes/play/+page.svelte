@@ -21,6 +21,7 @@
 		parseBvh,
 		parseScene,
 		quickCreate,
+		renderPathtraced,
 		retargetToScene,
 		retopologizeBuild,
 		type Build,
@@ -34,6 +35,7 @@
 	import {
 		applyStudioLighting,
 		configureHyperRealRenderer,
+		createStudioSoftboxEnvTexture,
 		upgradeToHyperRealMaterials,
 		type StudioRigPreset
 	} from '../../../../src/studio.js';
@@ -41,13 +43,14 @@
 
 	let { data } = $props();
 
-	let selectedTemplateId = $state('knight');
-	let quickPrompt = $state('weathered cyberpunk robot with glass visor and chamfer');
+	let selectedTemplateId = $state('chronograph_watch');
+	let quickPrompt = $state('weathered tactical pilot helmet with glass visor');
+	let isRaytracing = $state(false);
 	let sceneJson = $state('');
 	let parseError = $state('');
 	let statusNotice = $state('');
 	let buildState = $state<'idle' | 'loading' | 'success' | 'error'>('idle');
-	let activeClip = $state('walk');
+	let activeClip = $state('');
 	let isPaused = $state(false);
 	let speed = $state(1.0);
 	let showWire = $state(false);
@@ -472,6 +475,42 @@ Frame Time: 0.15
 		flashStatus(`Exported ${slug}.glb (${(glb.byteLength / 1024).toFixed(0)} KB)`);
 	}
 
+	function downloadRaytracedPng() {
+		if (!currentScene || isRaytracing) return;
+		isRaytracing = true;
+		statusNotice = 'Ray-tracing 512×512 studio photo on CPU SAH-BVH (multi-bounce refraction + micro-PBR)...';
+		const sceneSnap = currentScene;
+		setTimeout(() => {
+			try {
+				const t0 = performance.now();
+				const fullRes = Math.min(sceneSnap.settings?.resolution ?? 84, 92);
+				const b = buildScene(sceneSnap, { resolution: fullRes });
+				const envMap =
+					studioRig === 'cinematic_rim' ? 'dramatic_dark' : studioRig === 'cyber_neon' ? 'cyber_neon' : 'studio';
+				const bgMode = studioRig === 'cinematic_rim' || studioRig === 'cyber_neon' ? 'dark' : 'studio';
+				const shot = renderPathtraced(b, {
+					width: 512,
+					height: 512,
+					samples: 3,
+					env: envMap,
+					background: bgMode,
+					yaw: 30,
+					pitch: 18,
+					clip: activeClip || undefined
+				});
+				const slug = (sceneSnap.name || 'model').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+				downloadBytes(shot.png, `${slug}-raytraced.png`, 'image/png');
+				flashStatus(
+					`Ray-traced ${slug}-raytraced.png (512×512, 3 spp) on CPU in ${((performance.now() - t0) / 1000).toFixed(1)}s`
+				);
+			} catch (e) {
+				parseError = e instanceof Error ? e.message : String(e);
+			} finally {
+				isRaytracing = false;
+			}
+		}, 35);
+	}
+
 	function applyHyperPreset(kind: 'glass_potion' | 'weathered_mech' | 'furry_creature' | 'spline_wrap') {
 		fracturedPreview = false;
 		hyperRealStudio = true;
@@ -868,15 +907,20 @@ Frame Time: 0.15
 
 		const scene3d = new THREE.Scene();
 		scene3d.background = new THREE.Color(0xf4f6f8);
-		scene3d.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+		const pmrem = new THREE.PMREMGenerator(renderer);
+		pmrem.compileEquirectangularShader();
+		const defaultEnvTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+		let studioEnvRT: THREE.WebGLRenderTarget | null = null;
+		let activeEnvRig: string = '';
+		scene3d.environment = defaultEnvTex;
 
 		const camera = new THREE.PerspectiveCamera(35, initW / initH, 0.01, 200);
-		camera.position.set(1.6, 1.2, 2.2);
+		camera.position.set(0.65, 0.48, 0.9);
 
 		const controls = new OrbitControls(camera, renderer.domElement);
 		controls.enableDamping = true;
 		controls.dampingFactor = 0.06;
-		controls.target.set(0, 0.55, 0);
+		controls.target.set(0, 0.22, 0);
 
 		const sun = new THREE.DirectionalLight(0xffffff, 2.0);
 		sun.position.set(2.5, 4.5, 3.0);
@@ -897,6 +941,7 @@ Frame Time: 0.15
 		let socketGroup: THREE.Group | null = null;
 		let studioLightsGroup: THREE.Object3D | null = null;
 		let lastLoadedBuild: Build | null = null;
+		let lastFramedName = '';
 		let lastFractured = false;
 		let mixer: THREE.AnimationMixer | null = null;
 		let gltfClips: THREE.AnimationClip[] = [];
@@ -921,6 +966,17 @@ Frame Time: 0.15
 			}
 			if (curOpts.hyperReal) {
 				sun.visible = false;
+				if (activeEnvRig !== curOpts.rigPreset) {
+					studioEnvRT?.dispose();
+					const eq = createStudioSoftboxEnvTexture(THREE as any, curOpts.rigPreset) as unknown as THREE.Texture;
+					studioEnvRT = pmrem.fromEquirectangular(eq);
+					eq.dispose();
+					activeEnvRig = curOpts.rigPreset;
+				}
+				scene3d.environment = studioEnvRT ? studioEnvRT.texture : defaultEnvTex;
+				scene3d.background = new THREE.Color(
+					curOpts.rigPreset === 'cinematic_rim' ? 0x1e2430 : curOpts.rigPreset === 'cyber_neon' ? 0x151926 : 0xf1f4f8
+				);
 				const applied = applyStudioLighting(scene3d as any, sceneDoc, THREE as any, {
 					preset: curOpts.rigPreset,
 					shadowMapSize: 2048
@@ -929,6 +985,8 @@ Frame Time: 0.15
 				renderer.toneMappingExposure = applied.exposure;
 			} else {
 				sun.visible = true;
+				scene3d.environment = defaultEnvTex;
+				scene3d.background = new THREE.Color(0xf4f6f8);
 				renderer.toneMappingExposure = 1.05;
 			}
 		}
@@ -1071,11 +1129,26 @@ Frame Time: 0.15
 					scene3d.add(colliderGroup);
 					scene3d.add(socketGroup);
 
-					// Frame camera target nicely on model height
+					// Frame camera target & distance proportionally whenever a different scene loads
 					const box = new THREE.Box3().setFromObject(modelRoot);
 					if (isFinite(box.min.y) && isFinite(box.max.y)) {
-						const h = Math.max(0.2, box.max.y - box.min.y);
-						controls.target.set(0, h * 0.48, 0);
+						const center = new THREE.Vector3();
+						box.getCenter(center);
+						const sphere = new THREE.Sphere();
+						box.getBoundingSphere(sphere);
+						const r = Math.max(0.14, sphere.radius);
+						const sceneKey = b.compiled.scene.name || 'model';
+						if (sceneKey !== lastFramedName) {
+							const dir = camera.position.clone().sub(controls.target);
+							if (dir.lengthSq() < 1e-4) dir.set(0.55, 0.36, 0.78);
+							dir.normalize();
+							controls.target.copy(center);
+							camera.position.copy(center).addScaledVector(dir, r * 2.85);
+							controls.update();
+							lastFramedName = sceneKey;
+						} else {
+							controls.target.set(center.x, center.y, center.z);
+						}
 					}
 
 					gltfClips = gltf.animations ?? [];
@@ -1127,18 +1200,18 @@ Frame Time: 0.15
 				activeClip = parsed.clips?.[0]?.id ?? '';
 				compileAndRender(sceneJson);
 			} catch {
-				selectTemplate('knight');
+				selectTemplate('chronograph_watch');
 			}
 		} else if (queryPrompt) {
 			quickPrompt = queryPrompt;
 			runQuickPrompt(queryPrompt);
 		} else if (queryTpl) {
-			selectTemplate(data.templates.some((t) => t.id === queryTpl) ? queryTpl : 'knight');
+			selectTemplate(data.templates.some((t) => t.id === queryTpl) ? queryTpl : 'chronograph_watch');
 		} else if (hash.startsWith('#template=')) {
 			const tid = decodeURIComponent(hash.slice('#template='.length));
-			selectTemplate(data.templates.some((t) => t.id === tid) ? tid : 'knight');
+			selectTemplate(data.templates.some((t) => t.id === tid) ? tid : 'chronograph_watch');
 		} else {
-			selectTemplate('knight');
+			selectTemplate('chronograph_watch');
 		}
 
 		let pointerNX = 0;
@@ -1223,15 +1296,24 @@ Frame Time: 0.15
 <main id="main" class="play-wrap" data-state={buildState}>
 	<header class="play-top">
 		<div>
-			<h1>Interactive Hyper-Real 3D Studio</h1>
+			<h1>Interactive Hyper-Real 3D Studio &amp; CPU Path-Tracer</h1>
 			<p>
-				Powered live by <code>@s1444/clayform/browser</code> + <code>@s1444/clayform/studio</code>: refractive physical PBR, quad
-				retopology &amp; High-to-Low normal baking, BVH/Mixamo MoCap retargeting, fur &amp; collision cloth, Godot/Unity prefabs, and
-				Svelte / React / R3F / Threlte export.
+				Powered live by <code>@s1444/clayform/browser</code> + <code>@s1444/clayform/studio</code>: zero-GPU CPU SAH-BVH path-tracing,
+				refractive physical PBR, volumetric SSS, quad retopology &amp; High-to-Low normal baking, BVH/Mixamo MoCap retargeting, and
+				Godot / Unity / R3F / SvelteKit export.
 			</p>
 		</div>
 		<div class="top-actions">
 			<button type="button" class="btn primary" data-agent-action="export-glb" onclick={downloadGlb}>Download .glb</button>
+			<button
+				type="button"
+				class="btn"
+				disabled={isRaytracing}
+				data-agent-action="pathtrace-png"
+				onclick={downloadRaytracedPng}
+			>
+				{isRaytracing ? 'Ray-Tracing...' : 'Ray-Trace Photo (PNG)'}
+			</button>
 			<button
 				type="button"
 				class="btn"
@@ -1593,7 +1675,29 @@ Frame Time: 0.15
 			</div>
 
 			<div class="presets-bar">
-				<span class="preset-label">Hyper-real v0.18:</span>
+				<span class="preset-label">Photoreal Studio:</span>
+				<button type="button" class="chip" data-agent-action="tpl-watch" onclick={() => selectTemplate('chronograph_watch', true)}>
+					Chronograph Watch
+				</button>
+				<button type="button" class="chip" data-agent-action="tpl-camera" onclick={() => selectTemplate('vintage_camera', true)}>
+					Rangefinder Camera
+				</button>
+				<button type="button" class="chip" data-agent-action="tpl-decanter" onclick={() => selectTemplate('crystal_decanter', true)}>
+					Crystal Decanter
+				</button>
+				<button type="button" class="chip" data-agent-action="tpl-helmet" onclick={() => selectTemplate('tactical_helmet', true)}>
+					Tactical Helmet
+				</button>
+				<button type="button" class="chip" data-agent-action="tpl-jade" onclick={() => selectTemplate('jade_guardian', true)}>
+					Jade Guardian (SSS)
+				</button>
+				<button type="button" class="chip" data-agent-action="tpl-headphones" onclick={() => selectTemplate('studio_headphones', true)}>
+					Planar Headphones
+				</button>
+			</div>
+
+			<div class="presets-bar">
+				<span class="preset-label">PBR &amp; Modifiers:</span>
 				<button type="button" class="chip" data-agent-action="preset-glass-potion" onclick={() => applyHyperPreset('glass_potion')}>
 					Glass Elixir (Refractive)
 				</button>

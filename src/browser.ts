@@ -27,6 +27,7 @@ export { bakeAtlas, flatten, outlineMesh, toonColors, type Atlas, type AtlasMesh
 export { validateEngineGlb, type EngineValidation } from './export/validate-engine.js';
 export { renderSheet, renderTiles, cameraFor, VIEWS, DEFAULT_VIEWS, type View, type Sheet, type SheetOptions } from './render/views.js';
 export { renderBeauty, renderTurntable, LIGHTS, type BeautyOptions, type TurntableOptions, type LightPreset } from './render/beauty.js';
+export { renderPathtraced, type PathtraceOptions, type StudioEnvPreset } from './render/pathtrace.js';
 export { renderClipStrip } from './render/motion.js';
 export { encodePng } from './render/png.js';
 export { decodePng } from './render/pngdecode.js';
@@ -39,7 +40,9 @@ export { damagedScene, fractureBuild, generateDamageStates, type DamageOptions, 
 export { fitReference, fitMultiView, silhouettePng, type MultiViewFit } from './reference.js';
 export { measureBetween, measurePart, measureRatio, partAtPixel } from './measure.js';
 export { TEMPLATES, getTemplate, type Template } from './templates/index.js';
+export { HYPERREAL_TEMPLATES } from './templates/hyperreal.js';
 export { LIBRARY, expandLibraryPart } from './library/parts.js';
 export { quickCreate, type QuickCreateOptions, type QuickCreateResult } from './quick.js';
+export { createStarterProject, type StarterStack, type StarterProjectOptions, type StarterProjectResult, type StarterFile } from './starter.js';
 export { generateAgentConfigs, type AgentTarget, type ProjectStack, type AgentConfigFile } from './init-agent.js';
 export { VERSION } from './version.js';

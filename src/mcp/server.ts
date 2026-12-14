@@ -417,13 +417,45 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 	server.registerTool('quick_create', {
 		title: 'One-shot deterministic prompt-to-3D scene scaffold',
 		description:
-			'Create a complete, critic-clean clayform/1 scene from a single natural-language description (e.g. "weathered cyberpunk knight with glass visor and cape", "crystal potion bottle with studio lighting", "volcanic biome tile", "gold lightning 3D SaaS icon"). Runs 100% locally with zero API fees, saves the scene in the workspace, and renders an immediate multi-view preview.',
+			'Create a complete, critic-clean clayform/1 scene from a single natural-language description (e.g. "chronograph dive watch", "vintage rangefinder camera", "cut-crystal decanter", "weathered tactical helmet"). Runs 100% locally with zero API fees, saves the scene in the workspace, and renders an immediate multi-view preview.',
 		inputSchema: {
 			prompt: z.string().min(2).describe('natural-language description of the 3D asset, materials, weathering, fur/cloth, and lighting'),
 			name: z.string().optional().describe('optional scene id/name override'),
 			resolution: z.number().int().min(24).max(160).optional().describe('optional SDF grid resolution')
 		}
 	}, (a) => t.quickCreateScene(a));
+
+	server.registerTool('pathtrace', {
+		title: 'Zero-GPU CPU BVH physical studio ray-tracer / path-tracer',
+		description:
+			'Render a photorealistic studio photograph of a scene using Clayform\'s CPU BVH hybrid path-tracer: multi-bounce Snell\'s Law glass/liquid refraction, chromatic dispersion, per-pixel procedural micro-bump normals (brushed metal, carbon fiber, knurling, leather), volumetric subsurface scattering (jade, amber, wax), anisotropic GGX, HDR softbox studio IBL, colored glass caustic shadows, and thin-lens depth of field.',
+		inputSchema: {
+			scene,
+			size: z.number().int().min(128).max(2048).optional().describe('square image resolution in pixels (default 768)'),
+			samples: z.number().int().min(1).max(16).optional().describe('stratified rays per pixel (default 4)'),
+			env: z.enum(['studio', 'dramatic_dark', 'sunset', 'cyber_neon']).optional().describe('HDR studio softbox rig (default "studio")'),
+			background: z.string().optional().describe('"studio" (default), "transparent", or "#rrggbb"'),
+			yaw: z.number().optional().describe('camera yaw in degrees (default 34)'),
+			pitch: z.number().optional().describe('camera pitch in degrees (default 20)'),
+			aperture: z.number().min(0).max(0.2).optional().describe('thin-lens depth-of-field aperture radius in meters (default 0)'),
+			clip: z.string().optional(),
+			time: z.number().optional(),
+			camera_id: z.string().optional(),
+			path: z.string().optional().describe('optional output .png file path')
+		}
+	}, (a) => t.pathtraceScene(a));
+
+	server.registerTool('create_starter_project', {
+		title: 'Scaffold a complete runnable Godot 4, Unity 6, React Three Fiber, or SvelteKit 3D project',
+		description:
+			'Generate a ready-to-run starter project directory preloaded with a Khronos-validated Clayform 3D .glb, playable controller or @s1444/clayform/studio physical renderer, main scene, and multi-IDE MCP configuration.',
+		inputSchema: {
+			stack: z.enum(['godot', 'unity', 'r3f', 'sveltekit']).describe('target game engine or web framework'),
+			scene: z.string().optional().describe('existing workspace scene id or template id (defaults to tactical_helmet for engines, chronograph_watch for web)'),
+			dir: z.string().optional().describe('output project directory (default "./clayform-<stack>-starter")'),
+			project_name: z.string().optional()
+		}
+	}, (a) => t.createStarterProjectTool(a));
 
 	return { server, tools: t };
 }

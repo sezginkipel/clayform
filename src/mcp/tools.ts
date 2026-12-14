@@ -44,6 +44,8 @@ import { syncToEngineProject, type TargetEngine } from '../export/engine-sync.js
 import { buildAssetPack, type AssetPackSpec } from '../pack.js';
 import { MACROS } from '../macros.js';
 import { quickCreate } from '../quick.js';
+import { renderPathtraced, type StudioEnvPreset } from '../render/pathtrace.js';
+import { createStarterProject, type StarterStack } from '../starter.js';
 import { exportWebComponent, type WebExportFormat, type WebInteractionPreset } from '../export/web.js';
 import { exportPrefab, type PrefabEngine, type PrefabKind } from '../export/prefab.js';
 import { bakeSpriteSheet, type SpriteDirections } from '../export/spritesheet.js';
@@ -951,6 +953,88 @@ export class Tools {
 				content: [
 					png(sheet.png),
 					text(`${created.summary}\nscene id: "${id}"\n\n${describe(scene)}\n\n${formatReport(rep)}`)
+				]
+			};
+		});
+	}
+
+	pathtraceScene(args: {
+		scene: string;
+		size?: number;
+		samples?: number;
+		env?: StudioEnvPreset;
+		background?: string;
+		yaw?: number;
+		pitch?: number;
+		aperture?: number;
+		clip?: string;
+		time?: number;
+		camera_id?: string;
+		path?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const b = await this.ws.buildAsync(args.scene);
+			const size = args.size ?? 768;
+			const samples = args.samples ?? 4;
+			const t0 = performance.now();
+			const shot = renderPathtraced(b, {
+				width: size,
+				height: size,
+				samples,
+				env: args.env ?? 'studio',
+				background: args.background ?? 'studio',
+				yaw: args.yaw ?? 34,
+				pitch: args.pitch ?? 20,
+				aperture: args.aperture ?? 0,
+				clip: args.clip,
+				time: args.time,
+				cameraId: args.camera_id
+			});
+			let saved = '';
+			if (args.path) {
+				const dst = userPath(args.path);
+				mkdirSync(dirname(dst), { recursive: true });
+				writeFileSync(dst, shot.png);
+				saved = `\nsaved to ${args.path}`;
+			}
+			return {
+				content: [
+					png(shot.png),
+					text(`CPU BVH path-traced "${args.scene}" (${shot.width}×${shot.height}, ${samples} spp, env: ${args.env ?? 'studio'}) in ${(performance.now() - t0).toFixed(0)} ms${saved}`)
+				]
+			};
+		});
+	}
+
+	createStarterProjectTool(args: {
+		stack: StarterStack;
+		scene?: string;
+		dir?: string;
+		project_name?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			let customScene: SceneDoc | undefined;
+			let tplId: string | undefined = args.scene;
+			if (args.scene && !TEMPLATES.some((t) => t.id === args.scene)) {
+				customScene = this.ws.get(args.scene);
+				tplId = undefined;
+			}
+			const res = await createStarterProject({
+				stack: args.stack,
+				template: tplId,
+				scene: customScene,
+				projectName: args.project_name
+			});
+			const outDir = userPath(args.dir ?? `./clayform-${args.stack}-starter`);
+			for (const f of res.files) {
+				const dst = resolve(outDir, f.relativePath);
+				mkdirSync(dirname(dst), { recursive: true });
+				if (typeof f.content === 'string') writeFileSync(dst, f.content, 'utf8');
+				else writeFileSync(dst, f.content);
+			}
+			return {
+				content: [
+					text(`Scaffolded ${res.stack} starter project "${res.projectName}" (${res.files.length} files) in ${outDir}\n${res.nextSteps.map((s) => `→ ${s}`).join('\n')}`)
 				]
 			};
 		});

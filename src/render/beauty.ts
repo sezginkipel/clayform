@@ -11,6 +11,7 @@ import type { Build, MeshData } from '../core/build.js';
 import { resolveColor } from '../core/compile.js';
 import { norm, srgbToLinear, sub, type RGB, type V3 } from '../core/math.js';
 import { encodeApng, encodePng } from './png.js';
+import { renderPathtraced } from './pathtrace.js';
 import { rasterize, STUDIO, type Camera, type Lighting, type PunctualLightEval } from './raster.js';
 import { shadesOf } from './views.js';
 
@@ -80,6 +81,10 @@ export interface BeautyOptions {
 	time?: number;
 	/** optional id of a camera from `scene.cameras` to frame from */
 	cameraId?: string;
+	/** `'standard'` (default shadow-mapped rasterizer) or `'hyper'` (CPU BVH multi-bounce ray-traced studio path-tracer) */
+	quality?: 'standard' | 'hyper';
+	/** rays per pixel when `quality: "hyper"` (default 4) */
+	samples?: number;
 }
 
 export interface TurntableOptions extends BeautyOptions {
@@ -217,6 +222,24 @@ function posedAt(b: Build, clipId: string | undefined, time: number | undefined)
 
 /** One presentation still as a PNG. */
 export function renderBeauty(b: Build, o: BeautyOptions = {}): { png: Uint8Array; width: number; height: number } {
+	if (o.quality === 'hyper') {
+		const size = o.size ?? 768;
+		const env = o.light === 'night' ? 'dramatic_dark' : o.light === 'sunset' ? 'sunset' : 'studio';
+		const bg = !o.background || o.background === 'preset' ? 'studio' : o.background;
+		const pt = renderPathtraced(b, {
+			width: size,
+			height: size,
+			samples: o.samples ?? 4,
+			yaw: o.yaw ?? 35,
+			pitch: o.pitch ?? 18,
+			env,
+			background: bg,
+			clip: o.clip,
+			time: o.time,
+			cameraId: o.cameraId
+		});
+		return { png: pt.png, width: pt.width, height: pt.height };
+	}
 	const { draws } = posedAt(b, o.clip, o.time);
 	const size = o.size ?? 768;
 	const data = frame(b, draws, boundsOf([draws]), o.yaw ?? 35, o);

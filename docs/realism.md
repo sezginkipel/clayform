@@ -1,10 +1,27 @@
-# Hyper-Realism, Retopology & Motion Retargeting
+# Hyper-Realism, CPU BVH Path-Tracing, Retopology & Motion Retargeting
 
-Clayform combines deterministic zero-GPU procedural geometry with studio-grade physical glTF 2.0 materials, quad-dominant retopology, conformal LSCM UV unwrapping, procedural SDF curvature weathering, hair/fur cards, SDF collision cloth, and `.bvh` / Mixamo `.glb` motion retargeting — plus an optional GPU WebGL2/WebGPU physical studio tier (`@s1444/clayform/studio`).
+Clayform combines deterministic zero-GPU procedural geometry with a built-in **CPU SAH-BVH Hybrid Path-Tracer** (`renderPathtraced`, `pathtrace`), studio-grade physical glTF 2.0 materials (`KHR_materials_transmission`, `volume`, `ior`, `dispersion`, `anisotropy`, `clearcoat`, `sheen`, `iridescence`), volumetric subsurface scattering (`subsurface`), 28 per-pixel 3D micro-surface presets, quad-dominant retopology, conformal LSCM UV unwrapping, procedural SDF curvature weathering, hair/fur cards, SDF collision cloth, and `.bvh` / Mixamo `.glb` motion retargeting — plus an optional GPU WebGL2/WebGPU physical studio tier (`@s1444/clayform/studio`).
+
+![Six photorealistic studio templates ray-traced 100% on CPU by Clayform's zero-GPU SAH-BVH path-tracer](hyperreal-gallery.png)
+
+## 0. Zero-GPU CPU SAH-BVH Path-Tracer (`pathtrace` & `renderPathtraced`)
+
+Standard single-layer depth rasterizers cannot trace curved rays through a sapphire watch crystal onto hands and sub-dials behind it, nor evaluate sub-millimeter brushed-titanium grain independently of vertex density. Clayform's zero-GPU path-tracer (`renderPathtraced` / `clayform pathtrace` / `renderBeauty({ quality: "hyper" })`) builds a flat Surface-Area-Heuristic Bounding Volume Hierarchy (SAH-BVH) and traces:
+
+- **Multi-bounce Snell's Law refraction** through layered dielectric shells (`chronograph_watch` sapphire `IOR 1.77` dome, `vintage_camera` coated lens, `crystal_decanter` amber liquid volume, `tactical_helmet` smoked-gold visor over internal cyan HUD) with Total Internal Reflection, Beer-Lambert volumetric absorption, and RGB prism chromatic `dispersion`.
+- **Per-pixel 3D procedural micro-normal & micro-roughness finite differences** — evaluating sub-millimeter `brushed_metal` grooves, `carbon_fiber` twill weave, diamond `knurled` crowns, `damascus` steel folds, and pebble `leather` pores at every screen pixel, plus per-pixel SDF curvature edge-wear.
+- **Volumetric Subsurface Scattering (`subsurface`, `subsurfaceColor`)** — probing ray thickness through the BVH so thin `jade` horns, `amber` resin, wax, and skin glow with realistic internal translucency.
+- **Multi-panel HDR studio softboxes**, colored refractive caustic floor shadows, rough-glossy studio floor reflections, thin-lens Depth of Field (`aperture`), and ACES Filmic tone mapping.
+
+```bash
+npx -y @s1444/clayform pathtrace chronograph_watch -o watch.png --size 768 --samples 6 --env studio
+```
+
+Six ready-to-edit photorealistic templates ship out of the box: `chronograph_watch`, `vintage_camera`, `crystal_decanter`, `tactical_helmet`, `jade_guardian`, and `studio_headphones`.
 
 ## 1. Physical glTF PBR Materials (`KHR_materials_*`)
 
-Every part's `material` supports refractive glass, liquid volume absorption, dual-lobe clearcoat, velvet sheen, and thin-film iridescence — exported cleanly as standard Khronos glTF 2.0 extensions (`KHR_materials_transmission`, `KHR_materials_ior`, `KHR_materials_volume`, `KHR_materials_clearcoat`, `KHR_materials_sheen`, `KHR_materials_iridescence`) and rendered in both CPU beauty shots and `@s1444/clayform/studio`:
+Every part's `material` supports refractive glass, liquid volume absorption, prism `dispersion`, brushed-metal `anisotropy` (`anisotropyRotation`), volumetric `subsurface` (`subsurfaceColor`), dual-lobe `clearcoat`, velvet `sheen`, and thin-film `iridescence` — exported cleanly as standard Khronos glTF 2.0 extensions (`KHR_materials_transmission`, `KHR_materials_ior`, `KHR_materials_volume`, `KHR_materials_dispersion`, `KHR_materials_anisotropy`, `KHR_materials_clearcoat`, `KHR_materials_sheen`, `KHR_materials_iridescence`):
 
 <!-- verify: ops potion -->
 ```json
@@ -19,6 +36,7 @@ Every part's `material` supports refractive glass, liquid volume absorption, dua
         "roughness": 0.04,
         "transmission": 0.94,
         "ior": 1.52,
+        "dispersion": 0.35,
         "thickness": 0.14,
         "attenuationColor": "#38bdf8",
         "clearcoat": 0.6,
@@ -52,7 +70,7 @@ Every part's `material` supports refractive glass, liquid volume absorption, dua
 ]
 ```
 
-Built-in physical surface presets include `glass`, `water`, `chrome`, `car_paint`, `velvet`, `crystal_gem`, and `ceramic` alongside the 14 classic procedural material presets.
+Built-in physical and micro-surface presets (**28 total**) include `brushed_metal`, `carbon_fiber`, `knurled`, `anodized`, `damascus`, `jade`, `amber`, `glass`, `water`, `chrome`, `car_paint`, `velvet`, `crystal_gem`, and `ceramic` alongside the 14 classic procedural material presets.
 
 ## 2. Procedural SDF Curvature Edge-Wear, Cavity Dirt & Hard-Surface CAD
 

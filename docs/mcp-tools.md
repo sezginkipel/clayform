@@ -269,5 +269,19 @@ Imports an external `.bvh` motion-capture file (path or inline `bvh_text`) or an
 ## `quick_create`
 
 `{ prompt, name?, resolution? }`.
-One-shot deterministic Prompt-to-3D scaffold (`0` API cost, runs 100% locally on CPU). Turns a natural-language description (e.g. `"weathered cyberpunk robot with glass visor and chamfer"`, `"cobalt glass potion bottle with studio lighting"`, `"forest biome tile"`, `"gold lightning 3D SaaS icon"`) into a validated `clayform/1` scene with physical PBR materials, SDF curvature weathering, fur cards, colliding cloth capes, and punctual studio lighting, saves it in the workspace, and returns a 2-view PNG preview + critic report.
+One-shot deterministic Prompt-to-3D scaffold (`0` API cost, runs 100% locally on CPU). Turns a natural-language description (e.g. `"chronograph watch"`, `"vintage rangefinder camera"`, `"weathered cyberpunk robot with glass visor and chamfer"`, `"cobalt glass potion bottle with studio lighting"`) into a validated `clayform/1` scene with physical PBR materials, SDF curvature weathering, fur cards, colliding cloth capes, and punctual studio lighting, saves it in the workspace, and returns a 2-view PNG preview + critic report.
+
+## `pathtrace`
+
+`{ scene, size?, samples?, env?: "studio" | "dramatic_dark" | "sunset" | "cyber_neon", background?, yaw?, pitch?, aperture?, clip?, time?, camera?, path? }`.
+Zero-GPU CPU SAH-BVH hybrid ray-tracer / physical path-tracer (`renderPathtraced`). Traces multi-bounce Snell's Law refraction through layered glass onto interior geometry/liquids, Beer-Lambert volumetric absorption, RGB prism `dispersion`, per-pixel 3D micro-surface normal/roughness finite differences, anisotropic GGX metals, thin-film `iridescence`, volumetric thickness `subsurface` scattering, multi-panel HDR studio softboxes, colored caustic floor shadows, rough-glossy studio floor reflections, and thin-lens Depth of Field (`aperture`). You can also pass `quality: "hyper"` to `beauty` to invoke the path-tracer.
+
+## `create_starter_project`
+
+`{ stack: "godot" | "unity" | "r3f" | "sveltekit", scene?, template?, project_name?, dir? }`.
+Scaffolds a complete, runnable 3D starter project pre-loaded with a Clayform asset and physical studio lighting:
+- **`godot`**: `project.godot` + `main.tscn` (`WorldEnvironment` ACES + studio lights + `Camera3D`) + playable `.glb` + `.tscn` + `.gd` prefab.
+- **`unity`**: `Assets/Clayform/` prefab + `ClayformStudioBootstrap.cs` automatic 3-point shadow-casting studio rig.
+- **`r3f`**: Runnable Vite + React 19 + `@react-three/fiber` + `@s1444/clayform/studio` (`createStudioSoftboxEnvTexture` + `upgradeToHyperRealMaterials`) TypeScript app.
+- **`sveltekit`**: Runnable SvelteKit 5 + Three.js + `@s1444/clayform/studio` TypeScript app.
 

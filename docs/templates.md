@@ -557,3 +557,71 @@ A 4 × 4 m ground tile: terrain with trees and rocks scattered over it. Change s
 - parts: `ground`, `tree`, `rock`
 - roles: body
 - palette: `grass` #6a9a4a, `leaves` #2f7a4b, `rock` #8f8a84, `trunk` #6f4a2e
+
+## Mechanical Dive Chronograph — `chronograph_watch`
+
+<img src="templates/chronograph_watch.png" width="192" alt="Mechanical Dive Chronograph template, three-quarter view">
+
+Luxury 316L brushed-titanium chronograph watch on an angled walnut display plinth: domed refractive sapphire crystal over 12 chrome markers, recessed sub-dials, luminous hands, ceramic bezel, and knurled crown.
+
+- tags: hyperreal, product, watch, glass, metal, prop
+- parts: `plinth_base`, `plinth_riser`, `strap_cuff`, `watch_case`, `lug_upper`, `lug_lower`, `ceramic_bezel`, `crown_wheel`, `chrono_pusher_top`, `chrono_pusher_bot`, `sunburst_dial`, `subdial_ring`, `index_12`, `index_6`, `index_side`, `hand_hour`, `hand_minute`, `hand_chrono`, `sapphire_crystal`
+- roles: body
+- palette: `walnut` #3b2417, `titanium` #cbd5e1, `chrome` #f8fafc, `bezel_navy` #0f2547, `dial_navy` #102a52, `gold` #eab308, `crimson` #ef4444, `leather` #291a13, `sapphire` #eef8ff
+
+## Rangefinder Camera — `vintage_camera`
+
+<img src="templates/vintage_camera.png" width="192" alt="Rangefinder Camera template, three-quarter view">
+
+Machined satin-aluminum and pebble-grain leatherette rangefinder camera with knurled dials, optical viewfinder, and a multi-element coated glass prime lens with thin-film anti-reflective iridescence.
+
+- tags: hyperreal, product, camera, glass, leather, prop
+- parts: `base_plate`, `leather_chassis`, `grip_bolster`, `top_deck`, `viewfinder_bezel`, `viewfinder_glass`, `shutter_dial`, `exposure_dial`, `shutter_release`, `rewind_crank`, `lens_bayonet`, `lens_barrel`, `focus_collar`, `lens_hood_rim`, `iris_chamber`, `aperture_iris`, `coated_front_element`
+- roles: body
+- palette: `leather` #1c1917, `aluminum` #e2e8f0, `dark_barrel` #18181b, `chrome` #f8fafc, `shutter_red` #dc2626, `lens_coat` #a5f3fc, `amber_vf` #fde68a
+
+## Cut-Crystal Elixir Decanter — `crystal_decanter`
+
+<img src="templates/crystal_decanter.png" width="192" alt="Cut-Crystal Elixir Decanter template, three-quarter view">
+
+Octagonal cut-crystal parfum & elixir decanter on a polished Nero marble coaster, housing a refractive golden-amber liquid volume, submerged glass siphon tube, knurled brass collar, and dispersive diamond-cut stopper.
+
+- tags: hyperreal, product, glass, crystal, liquid, prop
+- parts: `marble_coaster`, `brass_plaque`, `crystal_vessel`, `amber_liquid`, `siphon_stem`, `knurled_collar`, `atomizer_nozzle`, `diamond_stopper`
+- roles: body
+- palette: `marble` #1e293b, `crystal` #f0f9ff, `amber` #d97706, `brass` #eab308, `gold_trim` #fde047
+
+## Hard-Surface Pilot Helmet — `tactical_helmet`
+
+<img src="templates/tactical_helmet.png" width="192" alt="Hard-Surface Pilot Helmet template, three-quarter view">
+
+Aerospace hard-surface pilot helmet with SDF curvature bare-titanium edge-wear, CAD chamfers, panel-line armor grooves, carbon-fiber mandible guards, internal cyan HUD bar, and curved smoked-gold iridescent refractive visor.
+
+- tags: hyperreal, sci-fi, helmet, armor, weathered, glass
+- parts: `bust_pedestal`, `cranium_shell`, `visor_cavity`, `dorsal_ridge`, `mandible_guard`, `chin_vent`, `comms_ear_pod`, `tactical_rail`, `internal_hud_reticle`, `iridescent_visor`
+- roles: body, head
+- palette: `armor` #52637a, `carbon` #1f242d, `titanium` #e2e8f0, `visor_gold` #f59e0b, `hud_cyan` #38bdf8, `stand` #334155
+
+- sculpts: `temple_panel_seam` (panel_line)
+
+## Imperial Jade Guardian Sculpture — `jade_guardian`
+
+<img src="templates/jade_guardian.png" width="192" alt="Imperial Jade Guardian Sculpture template, three-quarter view">
+
+Translucent carved emerald-nephrite guardian sculpture mounted on a turned walnut and brushed-brass gallery plinth — engineered to showcase volumetric subsurface light scattering across thin carved crests and horns.
+
+- tags: hyperreal, sculpture, jade, subsurface, creature, art
+- parts: `gallery_plinth`, `brass_collar_ring`, `guardian_torso`, `guardian_chest`, `guardian_head`, `guardian_snout`, `translucent_horn`, `cheek_fin`, `dorsal_fin_crest`, `haunch_leg`, `front_pillar_leg`, `guardian_paw`, `tail_plume`, `crystal_orb`
+- roles: body, head
+- palette: `jade` #10b981, `jade_glow` #6ee7b7, `walnut` #3b2316, `brass` #eab308, `pearl` #ecfdf5
+
+## Reference Planar Headphones — `studio_headphones`
+
+<img src="templates/studio_headphones.png" width="192" alt="Reference Planar Headphones template, three-quarter view">
+
+Open-back planar-magnetic reference headphones resting on an anodized aluminum desk stand: carbon-fiber earcup housings, knurled copper-gold acoustic grilles, plush velvet memory-foam earpads, brushed spring-steel arch, and full-grain leather suspension strap.
+
+- tags: hyperreal, product, audio, carbon, velvet, prop
+- parts: `stand_foot`, `stand_column`, `stand_saddle`, `headband_arch`, `leather_strap`, `yoke_rod`, `earcup_ring`, `open_back_grille`, `driver_trim_ring`, `velvet_earpad`
+- roles: body
+- palette: `aluminum` #cbd5e1, `slate` #1e293b, `carbon` #18181b, `copper` #d97706, `leather` #9a5b32, `velvet` #27272a, `chrome` #f8fafc

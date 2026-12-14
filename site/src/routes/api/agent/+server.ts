@@ -2,6 +2,7 @@ import type { RequestHandler } from './$types';
 import {
 	applyOps,
 	buildScene,
+	createStarterProject,
 	critique,
 	emptyScene,
 	expandMacro,
@@ -23,6 +24,7 @@ import {
 	type MacroKind,
 	type PrefabEngine,
 	type PrefabKind,
+	type StarterStack,
 	type WebExportFormat,
 	type WebInteractionPreset
 } from '../../../../../src/browser.js';
@@ -54,7 +56,7 @@ const MCP_TOOLS = [
 	},
 	{
 		name: 'list_templates',
-		description: 'List all 47 verified Clayform 3D starter templates with tags and descriptions.',
+		description: 'List all 53 verified Clayform 3D starter templates (including 6 hyper-real studio masterpieces) with tags and descriptions.',
 		inputSchema: { type: 'object', properties: { tag: { type: 'string' } } }
 	},
 	{
@@ -161,10 +163,24 @@ const MCP_TOOLS = [
 				speed: { type: 'number' }
 			}
 		}
+	},
+	{
+		name: 'create_starter_project',
+		description:
+			'Scaffold a complete runnable 3D starter project (godot, unity, r3f, or sveltekit) pre-loaded with any Clayform template or scene.',
+		inputSchema: {
+			type: 'object',
+			required: ['stack'],
+			properties: {
+				stack: { type: 'string', enum: ['godot', 'unity', 'r3f', 'sveltekit'] },
+				template: { type: 'string' },
+				project_name: { type: 'string' }
+			}
+		}
 	}
 ];
 
-function executeAction(name: string, args: Record<string, any> = {}): Record<string, unknown> {
+async function executeAction(name: string, args: Record<string, any> = {}): Promise<Record<string, unknown>> {
 	switch (name) {
 		case 'list_templates': {
 			const tag = typeof args.tag === 'string' ? args.tag.toLowerCase() : '';
@@ -347,6 +363,28 @@ function executeAction(name: string, args: Record<string, any> = {}): Record<str
 				scene: created.scene
 			};
 		}
+		case 'create_starter_project': {
+			const stack = (args.stack as StarterStack) ?? 'r3f';
+			if (!['godot', 'unity', 'r3f', 'sveltekit'].includes(stack)) {
+				throw new Error('stack must be one of: godot, unity, r3f, sveltekit');
+			}
+			const res = await createStarterProject({
+				stack,
+				template: typeof args.template === 'string' ? args.template : 'chronograph_watch',
+				projectName: typeof args.project_name === 'string' ? args.project_name : undefined
+			});
+			return {
+				stack: res.stack,
+				projectName: res.projectName,
+				nextSteps: res.nextSteps,
+				files: res.files.map((f) => ({
+					relativePath: f.relativePath,
+					isBinary: typeof f.content !== 'string',
+					bytes: typeof f.content === 'string' ? f.content.length : f.content.byteLength,
+					...(typeof f.content === 'string' ? { content: f.content } : {})
+				}))
+			};
+		}
 		default:
 			throw new Error(`Unknown action/tool "${name}". Available: ${MCP_TOOLS.map((t) => t.name).join(', ')}`);
 	}
@@ -377,7 +415,8 @@ export const GET: RequestHandler = async () => {
 				counts: {
 					templates: TEMPLATES.length,
 					libraryParts: LIBRARY.length,
-					macros: MACROS.length
+					macros: MACROS.length,
+					localMcpTools: 36
 				},
 				tools: MCP_TOOLS
 			},
@@ -420,7 +459,7 @@ export const POST: RequestHandler = async ({ request }) => {
 			if (body.method === 'tools/call') {
 				const toolName = String(body.params?.name ?? '');
 				const toolArgs = (body.params?.arguments as Record<string, any>) ?? {};
-				const out = executeAction(toolName, toolArgs);
+				const out = await executeAction(toolName, toolArgs);
 				return new Response(
 					JSON.stringify({
 						jsonrpc: '2.0',
@@ -454,7 +493,7 @@ export const POST: RequestHandler = async ({ request }) => {
 	// Simple REST mode: { action: "expand_macro", ... }
 	try {
 		const action = String(body.action ?? 'list_templates');
-		const result = executeAction(action, body);
+		const result = await executeAction(action, body);
 		return new Response(JSON.stringify({ ok: true, result }, null, 2), { headers: CORS_HEADERS });
 	} catch (e) {
 		return new Response(

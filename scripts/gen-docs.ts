@@ -42,9 +42,15 @@ for (const [path, body] of files) {
 if (check) process.exit(stale ? 1 : 0);
 
 mkdirSync('docs/templates', { recursive: true });
+const { renderPathtraced } = await import('../src/render/pathtrace.js');
 for (const t of TEMPLATES) {
-	const { tiles } = renderTiles(buildScene(t.scene), { views: ['three_quarter'], size: 256 });
-	writeFileSync(`docs/templates/${t.id}.png`, encodePng(tiles[0].data, tiles[0].width, tiles[0].height));
+	if (t.tags.includes('hyperreal')) {
+		const shot = renderPathtraced(buildScene(t.scene), { width: 256, height: 256, samples: 3, env: 'studio', yaw: 30, pitch: 17, fov: 27 });
+		writeFileSync(`docs/templates/${t.id}.png`, shot.png);
+	} else {
+		const { tiles } = renderTiles(buildScene(t.scene), { views: ['three_quarter'], size: 256 });
+		writeFileSync(`docs/templates/${t.id}.png`, encodePng(tiles[0].data, tiles[0].width, tiles[0].height));
+	}
 }
 console.log(`rendered ${TEMPLATES.length} template thumbnails`);
 

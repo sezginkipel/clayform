@@ -5,6 +5,7 @@
  */
 
 import { FORMAT, type Scene } from '../core/schema.js';
+import { HYPERREAL_TEMPLATES } from './hyperreal.js';
 import { MORE } from './more.js';
 
 export interface Template {
@@ -332,7 +333,8 @@ export const TEMPLATES: Template[] = [
 	{ id: 'barrel', title: 'Barrel', tags: ['prop', 'container'], description: barrel.notes!, scene: barrel },
 	{ id: 'potion', title: 'Potion', tags: ['item', 'magic', 'prop', 'effect'], description: potion.notes!, scene: potion },
 	{ id: 'torch', title: 'Torch', tags: ['prop', 'fire', 'effect'], description: torch.notes!, scene: torch },
-	...MORE.map((t) => ({ ...t, description: t.scene.notes! }))
+	...MORE.map((t) => ({ ...t, description: t.scene.notes! })),
+	...HYPERREAL_TEMPLATES.map((t) => ({ ...t, description: t.scene.notes! }))
 ];
 
 export function getTemplate(id: string): Template | undefined {

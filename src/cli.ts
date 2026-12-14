@@ -712,27 +712,76 @@ async function main() {
 			return;
 		}
 		case 'demo': {
-			const { quickCreate } = await import('./quick.js');
+			const { renderPathtraced } = await import('./render/pathtrace.js');
 			const { mkdirSync } = await import('node:fs');
 			const { join } = await import('node:path');
 			const dir = flags.get('out') ?? './clayform-demo';
 			mkdirSync(dir, { recursive: true });
 			const demos = [
-				{ slug: 'glass-potion', prompt: 'crystal glass potion bottle with studio lighting' },
-				{ slug: 'weathered-mech', prompt: 'weathered cyberpunk robot with glass visor and chamfer' },
-				{ slug: 'knight-cape', prompt: 'royal knight with velvet cape and studio lighting' }
+				{ id: 'chronograph_watch', env: 'dramatic_dark' as const },
+				{ id: 'vintage_camera', env: 'studio' as const },
+				{ id: 'crystal_decanter', env: 'dramatic_dark' as const }
 			];
 			for (const item of demos) {
-				const created = quickCreate(item.prompt, { resolution: 48 });
-				const b = await simplifyBuild(await buildSceneAsync(created.scene));
+				const sceneDoc = loadSceneSoft(item.id);
+				const b = await simplifyBuild(await buildSceneAsync(sceneDoc));
 				const glb = exportGlb(b, { rig: true }).glb;
-				const shot = renderBeauty(b, { light: 'studio', size: 512 }).png;
-				writeFileSync(join(dir, `${item.slug}.clay.json`), JSON.stringify(created.scene, null, 2) + '\n', 'utf8');
-				writeFileSync(join(dir, `${item.slug}.glb`), glb);
-				writeFileSync(join(dir, `${item.slug}.png`), shot);
-				console.log(`✓ ${item.slug}: ${(glb.byteLength / 1024).toFixed(1)} KB GLB + 512px beauty PNG (${created.base})`);
+				const shot = renderPathtraced(b, { width: 512, height: 512, samples: 4, env: item.env }).png;
+				writeFileSync(join(dir, `${item.id}.clay.json`), JSON.stringify(sceneDoc, null, 2) + '\n', 'utf8');
+				writeFileSync(join(dir, `${item.id}.glb`), glb);
+				writeFileSync(join(dir, `${item.id}.png`), shot);
+				console.log(`✓ ${item.id}: ${(glb.byteLength / 1024).toFixed(1)} KB GLB + 512px CPU ray-traced studio PNG`);
 			}
-			console.log(`\nDemo bundle ready in ${dir}/\nTip: open any model with "npx @s1444/clayform view ${join(dir, 'weathered-mech.glb')}" or try https://clayform.sadelabs.site/play`);
+			console.log(`\nHyper-real demo bundle ready in ${dir}/\nTip: open any model with "npx @s1444/clayform view ${join(dir, 'chronograph_watch.glb')}" or try https://clayform.sadelabs.site/play`);
+			return;
+		}
+		case 'pathtrace': {
+			const { renderPathtraced } = await import('./render/pathtrace.js');
+			if (!pos[0]) die('usage: clayform pathtrace <scene|template> [-o out.png] [--size 768] [--samples 4] [--env studio|dramatic_dark|sunset|cyber_neon] [--background studio|transparent|#rrggbb] [--yaw 34] [--pitch 20] [--aperture 0.01]');
+			const sceneDoc = loadSceneSoft(pos[0]);
+			const b = await buildSceneAsync(sceneDoc);
+			const size = flags.has('size') ? Number(flags.get('size')) : 768;
+			const samples = flags.has('samples') ? Number(flags.get('samples')) : 4;
+			const out = flags.get('out') ?? `${stem(pos[0])}_raytraced.png`;
+			const shot = renderPathtraced(b, {
+				width: size,
+				height: size,
+				samples,
+				env: (flags.get('env') ?? 'studio') as any,
+				background: flags.get('background') ?? 'studio',
+				yaw: flags.has('yaw') ? Number(flags.get('yaw')) : 34,
+				pitch: flags.has('pitch') ? Number(flags.get('pitch')) : 20,
+				aperture: flags.has('aperture') ? Number(flags.get('aperture')) : 0,
+				clip: flags.get('clip'),
+				time: flags.has('time') ? Number(flags.get('time')) : undefined,
+				cameraId: flags.get('camera')
+			});
+			writeFileSync(out, shot.png);
+			console.log(`wrote CPU ray-traced studio photo ${out} (${shot.width}×${shot.height}, ${samples} spp)`);
+			return;
+		}
+		case 'init-project': {
+			const { createStarterProject } = await import('./starter.js');
+			const { mkdirSync } = await import('node:fs');
+			const { dirname, join } = await import('node:path');
+			const stack = (flags.get('stack') ?? pos[0] ?? 'r3f') as any;
+			if (!['godot', 'unity', 'r3f', 'sveltekit'].includes(stack)) {
+				die('usage: clayform init-project [--stack godot|unity|r3f|sveltekit] [--template chronograph_watch] [-o ./my-3d-app]');
+			}
+			const dir = flags.get('out') ?? `./clayform-${stack}-starter`;
+			const res = await createStarterProject({
+				stack,
+				template: flags.get('template'),
+				projectName: flags.get('name')
+			});
+			for (const f of res.files) {
+				const dst = join(dir, f.relativePath);
+				mkdirSync(dirname(dst), { recursive: true });
+				if (typeof f.content === 'string') writeFileSync(dst, f.content, 'utf8');
+				else writeFileSync(dst, f.content);
+			}
+			console.log(`Scaffolded ${res.stack} starter "${res.projectName}" (${res.files.length} files) in ${dir}/`);
+			for (const step of res.nextSteps) console.log(`  → ${step}`);
 			return;
 		}
 		case 'guide':
@@ -744,15 +793,17 @@ async function main() {
 			console.log(VERSION);
 			return;
 		default:
-			console.log(`clayform ${VERSION} — agent-native 3D workshop
+			console.log(`clayform ${VERSION} — agent-native hyper-real 3D workshop & ray-tracer
 
+  clayform pathtrace <scene|template> [-o out.png] [--size 768] [--samples 4] [--env studio|dramatic_dark|sunset|cyber_neon]
   clayform create "<prompt>" [-o out.glb|out.clay.json] [--preview out.png]   instant zero-cost prompt-to-3D asset
-  clayform demo [-o ./clayform-demo]    generate 3 showcase GLBs + studio PNG renders in seconds
+  clayform demo [-o ./clayform-demo]    generate 3 ray-traced hyper-real GLBs + studio PNGs in seconds
+  clayform init-project [--stack godot|unity|r3f|sveltekit] [--template chronograph_watch] [-o ./my-3d-app]
   clayform mcp [--workspace dir]        start the MCP server (stdio)
   clayform serve [--port 8787] [--host 127.0.0.1] [--token T] [--workspace dir] [--max-sessions 16] [--idle 30] [--keep]
                                         MCP over streamable HTTP, a sandboxed workspace per session
   clayform init-agent [--target cursor|claude|vscode|windsurf|agents-md|mcp-json|all] [--stack godot|unity|unreal|sveltekit|nextjs|threejs]
-  clayform templates                    list templates
+  clayform templates                    list all 53 templates (including 6 hyper-real studio assets)
   clayform macros                       list parametric macro builders (building, vehicle, foliage, weapon, modular_wall, biome_tile, ui_3d_icon)
   clayform new <template> [-o file]     write a template as a .clay.json
   clayform svg <icon.svg> [-o out.clay.json|out.glb] [--size 0.5] [--depth 0.08]   convert 2D SVG icon/logo to 3D

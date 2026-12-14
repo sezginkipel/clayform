@@ -20,7 +20,8 @@ import type { V3 } from './math.js';
 export const PRESETS = [
 	'wood', 'planks', 'brick', 'stone', 'cobbles', 'tiles', 'metal', 'rust',
 	'fabric', 'leather', 'grass', 'bark', 'marble', 'sand',
-	'glass', 'water', 'chrome', 'car_paint', 'velvet', 'crystal_gem', 'ceramic'
+	'glass', 'water', 'chrome', 'car_paint', 'velvet', 'crystal_gem', 'ceramic',
+	'brushed_metal', 'carbon_fiber', 'knurled', 'anodized', 'damascus', 'jade', 'amber'
 ] as const;
 export type PresetKind = (typeof PRESETS)[number];
 
@@ -42,25 +43,42 @@ export interface PresetPhysical {
 	clearcoatRoughness?: number;
 	sheen?: number;
 	iridescence?: number;
+	subsurface?: number;
+	anisotropy?: number;
+	dispersion?: number;
 }
 
 /** Physical PBR defaults activated automatically when a material uses one of the hyper-real presets. */
 export function presetPhysicalDefaults(kind: PresetKind | undefined): PresetPhysical {
 	switch (kind) {
 		case 'glass':
-			return { roughness: 0.04, metalness: 0, transmission: 0.92, ior: 1.52, thickness: 0.12, clearcoat: 0.4, clearcoatRoughness: 0.03 };
+			return { roughness: 0.03, metalness: 0, transmission: 0.94, ior: 1.52, thickness: 0.12, clearcoat: 0.4, clearcoatRoughness: 0.02 };
 		case 'water':
-			return { roughness: 0.06, metalness: 0, transmission: 0.88, ior: 1.333, thickness: 0.35 };
+			return { roughness: 0.05, metalness: 0, transmission: 0.9, ior: 1.333, thickness: 0.35 };
 		case 'crystal_gem':
-			return { roughness: 0.03, metalness: 0, transmission: 0.86, ior: 2.15, thickness: 0.22, iridescence: 0.45, clearcoat: 0.8, clearcoatRoughness: 0.02 };
+			return { roughness: 0.02, metalness: 0, transmission: 0.9, ior: 2.15, thickness: 0.22, iridescence: 0.38, clearcoat: 0.85, clearcoatRoughness: 0.02, dispersion: 0.45 };
 		case 'chrome':
-			return { roughness: 0.05, metalness: 1.0, clearcoat: 0.35, clearcoatRoughness: 0.04 };
+			return { roughness: 0.04, metalness: 1.0, clearcoat: 0.35, clearcoatRoughness: 0.03 };
 		case 'car_paint':
-			return { roughness: 0.24, metalness: 0.65, clearcoat: 1.0, clearcoatRoughness: 0.04 };
+			return { roughness: 0.22, metalness: 0.68, clearcoat: 1.0, clearcoatRoughness: 0.03 };
 		case 'ceramic':
-			return { roughness: 0.14, metalness: 0, clearcoat: 0.85, clearcoatRoughness: 0.06 };
+			return { roughness: 0.12, metalness: 0, clearcoat: 0.9, clearcoatRoughness: 0.04, subsurface: 0.18 };
 		case 'velvet':
 			return { roughness: 0.88, metalness: 0, sheen: 0.95 };
+		case 'brushed_metal':
+			return { roughness: 0.22, metalness: 1.0, anisotropy: 0.82 };
+		case 'carbon_fiber':
+			return { roughness: 0.28, metalness: 0.25, clearcoat: 0.95, clearcoatRoughness: 0.05, anisotropy: 0.45 };
+		case 'knurled':
+			return { roughness: 0.32, metalness: 0.96 };
+		case 'anodized':
+			return { roughness: 0.26, metalness: 0.92, clearcoat: 0.22, clearcoatRoughness: 0.18 };
+		case 'damascus':
+			return { roughness: 0.18, metalness: 0.98, anisotropy: 0.55 };
+		case 'jade':
+			return { roughness: 0.14, metalness: 0, clearcoat: 0.78, clearcoatRoughness: 0.05, subsurface: 0.88, ior: 1.66 };
+		case 'amber':
+			return { roughness: 0.06, metalness: 0, transmission: 0.86, ior: 1.55, thickness: 0.18, clearcoat: 0.6, clearcoatRoughness: 0.04, subsurface: 0.35 };
 		default:
 			return {};
 	}
@@ -69,8 +87,9 @@ export function presetPhysicalDefaults(kind: PresetKind | undefined): PresetPhys
 /** Feature size in meters when none is given. */
 export const PRESET_SCALE: Record<PresetKind, number> = {
 	wood: 0.05, planks: 0.18, brick: 0.25, stone: 0.3, cobbles: 0.15, tiles: 0.2, metal: 0.05, rust: 0.2,
-	fabric: 0.02, leather: 0.02, grass: 0.12, bark: 0.06, marble: 0.4, sand: 0.3,
-	glass: 0.25, water: 0.18, chrome: 0.08, car_paint: 0.04, velvet: 0.025, crystal_gem: 0.12, ceramic: 0.15
+	fabric: 0.02, leather: 0.014, grass: 0.12, bark: 0.06, marble: 0.35, sand: 0.3,
+	glass: 0.25, water: 0.18, chrome: 0.08, car_paint: 0.03, velvet: 0.02, crystal_gem: 0.12, ceramic: 0.15,
+	brushed_metal: 0.012, carbon_fiber: 0.008, knurled: 0.009, anodized: 0.015, damascus: 0.022, jade: 0.08, amber: 0.09
 };
 
 /** The accent a preset uses when none is given, derived from the base colour. */
@@ -93,11 +112,21 @@ export function defaultAccent(kind: PresetKind, base: [number, number, number]):
 		case 'water':
 		case 'crystal_gem':
 		case 'chrome':
+		case 'amber':
 			return lift(0.45);
 		case 'car_paint':
 		case 'velvet':
 		case 'ceramic':
-			return lift(0.28);
+		case 'brushed_metal':
+		case 'anodized':
+			return lift(0.24);
+		case 'carbon_fiber':
+			return lift(0.18);
+		case 'knurled':
+		case 'damascus':
+			return k(0.52);
+		case 'jade':
+			return lift(0.36);
 		default:
 			return k(0.62);
 	}
@@ -263,6 +292,59 @@ export function samplePreset(kind: PresetKind, l: V3, n: V3, scale: number): Pre
 		case 'ceramic': {
 			const glaze = noise3(x * 2, y * 2, z * 2) * 0.08;
 			return { mix: glaze, height: 0.5 + glaze * 0.15, rough: 0.14, metal: 0 };
+		}
+		case 'brushed_metal': {
+			// Fine micron-scale directional brush grooves along surface tangent
+			const [u, v] = faceUV(l, n);
+			const fine = Math.sin(v * s * 18 + noise3(u * s * 0.8, v * s * 6, 0.3) * 2.5) * 0.5 + 0.5;
+			const micro = noise3(u * s * 0.4, v * s * 28, 1.7);
+			const h = 0.5 + (fine - 0.5) * 0.35 + (micro - 0.5) * 0.25;
+			return { mix: (fine * 0.5 + micro * 0.5) * 0.22, height: h, rough: 0.16 + micro * 0.12, metal: 1 };
+		}
+		case 'carbon_fiber': {
+			// 2x2 diagonal twill weave: alternating warp/weft fiber tows
+			const [u, v] = faceUV(l, n);
+			const cu = u * s * 2, cv = v * s * 2;
+			const iu = Math.floor(cu), iv = Math.floor(cv);
+			const fu = frac(cu), fv = frac(cv);
+			const isWarp = ((iu + iv) & 3) < 2;
+			const arch = isWarp
+				? Math.sin(fu * Math.PI) * (0.85 + 0.15 * Math.sin(fv * Math.PI * 6))
+				: Math.sin(fv * Math.PI) * (0.85 + 0.15 * Math.sin(fu * Math.PI * 6));
+			return { mix: isWarp ? 0.12 + arch * 0.22 : 0.48 + arch * 0.28, height: arch, rough: isWarp ? 0.2 : 0.34, metal: 0.22, shade: isWarp ? 1.05 : 0.82 };
+		}
+		case 'knurled': {
+			// Machined 45° diamond cross-hatch grip pyramids
+			const [u, v] = faceUV(l, n);
+			const d1 = Math.abs(frac((u + v) * s * 1.4) * 2 - 1);
+			const d2 = Math.abs(frac((u - v) * s * 1.4) * 2 - 1);
+			const pyramid = Math.min(d1, d2);
+			return { mix: (1 - pyramid) * 0.45, height: pyramid, rough: 0.24 + (1 - pyramid) * 0.35, metal: 0.96, shade: 0.78 + pyramid * 0.32 };
+		}
+		case 'anodized': {
+			// Bead-blasted satin aluminum micro-sparkle
+			const spark = noise3(x * 22, y * 22, z * 22);
+			const grain = noise3(x * 45, y * 45, z * 45);
+			return { mix: spark * 0.14, height: 0.5 + (grain - 0.5) * 0.22, rough: 0.22 + spark * 0.1, metal: 0.92 };
+		}
+		case 'damascus': {
+			// Folded forged steel contour bands
+			const warp = fbm3(x * 0.85, y * 0.55, z * 0.85) * 4.2;
+			const band = Math.sin((x * 1.6 + y * 0.9 + warp) * Math.PI * 2) * 0.5 + 0.5;
+			const etched = smooth(0.38, 0.62, band);
+			return { mix: 1 - etched, height: 0.35 + etched * 0.65, rough: 0.12 + (1 - etched) * 0.24, metal: 0.98, shade: 0.75 + etched * 0.32 };
+		}
+		case 'jade': {
+			// Translucent waxy nephrite/jadeite internal mineral clouding
+			const cloud = fbm3(x * 1.1, y * 1.1, z * 1.1);
+			const vein = smooth(0.58, 0.78, fbm3(x * 2.4 + 3, y * 2.4, z * 2.4));
+			return { mix: cloud * 0.38 + vein * 0.35, height: 0.5 + cloud * 0.08, rough: 0.12 + cloud * 0.06, metal: 0, shade: 0.88 + cloud * 0.2 };
+		}
+		case 'amber': {
+			// Deep organic resin with internal golden swirl inclusions
+			const swirl = fbm3(x * 1.4, y * 1.4, z * 1.4);
+			const bubble = smooth(0.72, 0.86, noise3(x * 5, y * 5, z * 5));
+			return { mix: swirl * 0.32 + bubble * 0.4, height: 0.5 + bubble * 0.06, rough: 0.05 + bubble * 0.05, metal: 0 };
 		}
 	}
 }

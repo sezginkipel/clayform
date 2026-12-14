@@ -6,33 +6,36 @@
 [![Node >=20](https://img.shields.io/badge/node-%3E%3D20-339933)](https://nodejs.org)
 [![Live 3D Studio](https://img.shields.io/badge/Live%203D%20Studio-Try%20in%20Browser-1c3f94)](https://clayform.sadelabs.site/play)
 
-**The headless 3D workshop & MCP server for AI agents, game developers, and web builders — no Blender, no GPU required.**
+**The headless 3D workshop, CPU BVH path-tracer & MCP server for AI agents, game developers, and web builders — no Blender, no GPU required.**
 
-Create, sculpt, quad-retopologize, unwrap Conformal LSCM UVs, bake High-to-Low normal/ORM maps, apply physical glTF 2.0 PBR (`glass`, `clearcoat`, `sheen`, `iridescence`, SDF curvature weathering), retarget `.bvh` MoCap & Mixamo `.glb` animations, grow 3D fur cards, drape colliding cloth, extrude 2D SVGs, and export playable **Godot 4 / Unity prefabs** or interactive **Svelte / Threlte / React / R3F** 3D components. Core runs 100% CPU at `$0` API cost; optional `@s1444/clayform/studio` unlocks WebGL2/WebGPU refractive `MeshPhysicalMaterial` + 2048px soft-shadow light rigs in Three.js.
+Create, sculpt, quad-retopologize, unwrap Conformal LSCM UVs, bake High-to-Low normal/ORM maps, ray-trace studio photos with multi-bounce glass refraction, prism dispersion, volumetric subsurface scattering & per-pixel micro-surface PBR (`brushed_metal`, `carbon_fiber`, `knurled`, `jade`, `amber`, `glass`, `clearcoat`, `iridescence`, SDF curvature weathering), retarget `.bvh` MoCap & Mixamo `.glb` animations, and scaffold runnable **Godot 4 / Unity / React Three Fiber / SvelteKit** projects in one command. Core runs 100% CPU at `$0` API cost; optional `@s1444/clayform/studio` unlocks WebGL2/WebGPU refractive `MeshPhysicalMaterial` + procedural HDR softbox IBL + 2048px soft-shadow light rigs in Three.js.
 
-**[Try Live 3D Studio (No Install) →](https://clayform.sadelabs.site/play)** · **[Docs](https://clayform.sadelabs.site/docs)** · **[10/10 Blender Parity](https://clayform.sadelabs.site/benchmark)** · **[Showcase](https://clayform.sadelabs.site/showcase)**
+**[Try Live 3D Studio (No Install) →](https://clayform.sadelabs.site/play)** · **[Docs](https://clayform.sadelabs.site/docs)** · **[10/10 Blender Parity & Token Benchmarks](https://clayform.sadelabs.site/benchmark)** · **[Showcase](https://clayform.sadelabs.site/showcase)**
 
-![Clayform v0.19 one-shot quick_create + physical PBR + beauty renders](https://raw.githubusercontent.com/sezginkipel/clayform/main/docs/showcase-realism.png)
+![Clayform v0.20 zero-GPU CPU BVH path-traced studio showcase: Chronograph Watch, Rangefinder Camera, Cut-Crystal Decanter, Tactical Pilot Helmet, Imperial Jade Guardian, and Planar Headphones](https://raw.githubusercontent.com/sezginkipel/clayform/main/docs/hyperreal-gallery.png)
 
-*Every image in this README is rendered by Clayform's own zero-GPU software renderer and verified in CI.*
+*Every image above is ray-traced 100% on CPU by Clayform's own zero-GPU SAH-BVH path-tracer (`renderPathtraced`) from pure declarative `clayform/1` scenes — no Blender, no external textures, no GPU.*
 
 ---
 
 ## Try It in 10 Seconds (Zero Setup)
 
-Generate a complete, Khronos-validated 3D `.glb` + studio preview `.png` from one line — no GPU, no API key:
+Ray-trace a studio product photo, build a Khronos-validated `.glb` from a prompt, or scaffold a runnable 3D project — no GPU, no API key:
 
 ```bash
-# One-shot prompt-to-3D (zero LLM/API fees, deterministic CPU)
-npx -y @s1444/clayform create "weathered cyberpunk robot with glass visor and chamfer" -o mech.glb --preview mech.png
+# 1. CPU BVH ray-traced photorealistic studio render (refractive sapphire glass + brushed titanium)
+npx -y @s1444/clayform pathtrace chronograph_watch -o watch.png --size 768 --samples 4
 
-# Or generate 3 showcase GLBs + studio PNG renders at once
-npx -y @s1444/clayform demo
+# 2. One-shot prompt-to-3D (zero LLM/API fees, deterministic CPU)
+npx -y @s1444/clayform create "weathered tactical pilot helmet with glass visor" -o helmet.glb --preview helmet.png
+
+# 3. Scaffold a complete runnable 3D app (r3f | sveltekit | godot | unity)
+npx -y @s1444/clayform init-project --stack r3f --template chronograph_watch -o ./my-3d-app
 ```
 
 ---
 
-## Connect to Your AI Coding Agent (MCP — 30 Tools)
+## Connect to Your AI Coding Agent (MCP — 36 Tools)
 
 ### Claude Code
 ```bash
@@ -61,12 +64,12 @@ Or paste directly into your MCP config (`.cursor/mcp.json`, `claude_desktop_conf
 
 ### Copy-Paste These 3 Prompts Right Away
 
-1. **Game Asset + Playable Godot Prefab:**
-   > *"Use Clayform `quick_create` to build a weathered medieval knight with velvet cape and fur, run `retopo_scene` to bake a low-poly quad GLB with normal maps, and export a playable Godot 4 prefab."*
-2. **Web Hero Component (Svelte / React / R3F):**
-   > *"Use Clayform to build a cobalt glass potion bottle with studio lighting and export an interactive React Three Fiber component with cursor-follow."*
-3. **MoCap Retargeting:**
-   > *"Load the `robot` template in Clayform, retarget `dance.bvh` with `retarget_animation`, verify no limbs clip, and export a Mixamo-named `.glb`."*
+1. **Photorealistic Product + Ray-Traced Studio Shot:**
+   > *"Load `chronograph_watch` (or `crystal_decanter`) in Clayform, customize its palette, run `pathtrace` with `samples: 6` to render a studio PNG, and export a Khronos-valid `.glb`."*
+2. **Runnable R3F / SvelteKit / Godot Starter Project:**
+   > *"Use Clayform `create_starter_project` with `stack: "r3f"` and `template: "vintage_camera"` to scaffold a ready-to-run interactive 3D product showcase."*
+3. **Game Asset + Retopo + MoCap Retargeting:**
+   > *"Use Clayform `quick_create` to build a weathered medieval knight with velvet cape and fur, retarget `dance.bvh` with `retarget_animation`, run `retopo_scene`, and export a playable Godot 4 prefab."*
 
 ---
 
@@ -74,34 +77,32 @@ Or paste directly into your MCP config (`.cursor/mcp.json`, `claude_desktop_conf
 
 | Problem for AI agents & devs | Clayform's answer |
 |---|---|
-| Raw coordinates cause floating parts | Parts **attach** by semantic side (`"on head, top"`), **shrinkwrap** (`wrap`) onto SDF surfaces, or array along 3D Catmull-Rom **spline paths** (`repeat.path`) with parallel-transport frames. |
-| Hyper-realistic materials & weathering | Full Khronos physical PBR (`transmission`, `ior`, `thickness`, `attenuationColor`, `clearcoat`, `sheen`, `iridescence`), 21 surface presets (`glass`, `water`, `chrome`, `car_paint`, `velvet`, `crystal_gem`, `ceramic`), **PNG decals**, and **SDF curvature edge-wear + cavity dirt + moss**. |
+| Raw coordinates cause floating parts | Parts **attach** by semantic side (`"on head, top"`), **shrinkwrap** (`wrap`) onto SDF surfaces, or array along 3D Catmull-Rom **spline paths** (`repeat.path`) with parallel-transport frames (`~10×` fewer tokens than raw Blender `bpy` Python). |
+| True optical & micro-surface realism on CPU | **Zero-GPU SAH-BVH Hybrid Path-Tracer** (`pathtrace`): multi-bounce Snell refraction through glass onto watch dials/liquids, RGB prism `dispersion`, volumetric `subsurface` scattering (`jade`, `amber`), anisotropic GGX (`brushed_metal`), 28 micro-surface presets (`carbon_fiber`, `knurled`, `damascus`, `leather`), and **SDF curvature edge-wear + cavity dirt**. |
 | Sculpted SDFs need clean game topology | **`retopo_scene` / `bakeHighToLow`** relaxes quad-dominant edge loops (`exportQuadObj`), unwraps **Conformal LSCM UVs**, and bakes High-to-Low tangent-space normal, AO, and ORM maps. |
 | Rich character deformation & MoCap | **Smooth heat-diffusion multi-bone skinning**, pole-target & **3D FABRIK** multi-bone IK, segmented spine breathing, **3D fur/hair cards**, **SDF body-collision cloth**, and **`.bvh` / Mixamo `.glb` animation retargeting**. |
-| Headless CI/Agents vs. GPU Studio | Core `@s1444/clayform` & `/browser` run 100% zero-GPU anywhere; optional **`@s1444/clayform/studio`** upgrades Three.js / R3F / Threlte to refractive `MeshPhysicalMaterial`, 2048px PCF soft shadows, and Halton subpixel accumulation. |
-| Last-mile output for Web & Engines | **`export_web`** (`.svelte`, `.threlte.svelte`, `.tsx`, `.r3f.tsx`, `.html`), **`export_prefab`** (Godot 4 `.tscn`+`.gd` & Unity `Controller.cs`), **instanced multi-node layout `.glb`s** with `KHR_lights_punctual` & cameras, 8-dir 2.5D sprite sheets, and Voronoi fracture states. |
+| Headless CI/Agents vs. GPU Studio | Core `@s1444/clayform` & `/browser` (including `renderPathtraced`) run 100% zero-GPU anywhere; optional **`@s1444/clayform/studio`** upgrades Three.js / R3F / Threlte to refractive `MeshPhysicalMaterial`, procedural HDR softbox IBL, and 2048px PCF soft shadows. |
+| Last-mile output for Web & Engines | **`create_starter_project`** (`godot`, `unity`, `r3f`, `sveltekit`), **`export_web`** (`.svelte`, `.threlte.svelte`, `.tsx`, `.r3f.tsx`, `.html`), **`export_prefab`** (Godot 4 `.tscn`+`.gd` & Unity `Controller.cs`), 8-dir 2.5D sprite sheets, and Voronoi fracture states. |
 
-![The 47 verified Clayform templates, rendered by Clayform's built-in software renderer](https://raw.githubusercontent.com/sezginkipel/clayform/main/docs/gallery.png)
+![ Clayform prompt-to-3D + physical PBR showcase ](https://raw.githubusercontent.com/sezginkipel/clayform/main/docs/showcase-realism.png)
 
 ---
 
 ## Node.js, Browser & Optional GPU Studio SDKs
 
-- **`@s1444/clayform`** — Full Node.js SDK + CLI + MCP server (zero GPU).
-- **`@s1444/clayform/browser`** — Pure isomorphic TypeScript for browsers, Vite, SvelteKit, Next.js, Web Workers & Cloudflare Workers (zero `node:*` imports, zero GPU).
-- **`@s1444/clayform/studio`** — Optional GPU physical rendering tier for Three.js (`>= 0.160.0`): refractive `MeshPhysicalMaterial`, 2048px PCF soft-shadow studio light rigs (`STUDIO_LIGHT_RIGS`), and Halton subpixel supersampling.
+- **`@s1444/clayform`** — Full Node.js SDK + CLI + MCP server + CPU BVH path-tracer + starter project generator (zero GPU).
+- **`@s1444/clayform/browser`** — Pure isomorphic TypeScript for browsers, Vite, SvelteKit, Next.js, Web Workers & Cloudflare Workers (zero `node:*` imports, zero GPU — includes `renderPathtraced`!).
+- **`@s1444/clayform/studio`** — Optional GPU physical rendering tier for Three.js (`>= 0.160.0`): refractive/anisotropic/dispersive `MeshPhysicalMaterial`, procedural HDR softbox `createStudioSoftboxEnvTexture`, 2048px PCF soft-shadow `STUDIO_LIGHT_RIGS`, and Halton subpixel supersampling.
 
 ```ts
-import { quickCreate, bakeHighToLow, parseBvh, retargetToScene } from '@s1444/clayform/browser';
+import { getTemplate, buildScene, renderPathtraced, bakeHighToLow } from '@s1444/clayform/browser';
 
-// 1. One-shot prompt-to-3D (zero API cost)
-const { scene } = quickCreate('weathered cyberpunk knight with glass visor and cape');
+// 1. CPU SAH-BVH ray-traced studio render (multi-bounce sapphire glass refraction + micro-normals)
+const watch = getTemplate('chronograph_watch')!.scene;
+const { png } = renderPathtraced(buildScene(watch), { width: 768, height: 768, samples: 6, env: 'studio' });
 
-// 2. Retarget external BVH MoCap onto the character
-const rigged = retargetToScene(scene, parseBvh(bvhText, 'combo')).scene;
-
-// 3. Quad-dominant retopology + High-to-Low normal/AO/ORM map bake on Conformal LSCM UVs
-const { glb, quadObj, quadCount } = bakeHighToLow(rigged, { targetResolution: 36, highResolution: 112 });
+// 2. Quad-dominant retopology + High-to-Low normal/AO/ORM map bake on Conformal LSCM UVs
+const { glb, quadObj, quadCount } = bakeHighToLow(watch, { targetResolution: 40, highResolution: 112 });
 ```
 
 ---
@@ -138,7 +139,9 @@ const { glb, quadObj, quadCount } = bakeHighToLow(rigged, { targetResolution: 36
 ## CLI Cheat Sheet
 
 ```bash
-# Instant prompt-to-3D & showcase demo
+# CPU BVH path-traced studio render, prompt-to-3D & full runnable starter apps
+npx @s1444/clayform pathtrace chronograph_watch -o watch.png --size 768 --samples 6 --env studio
+npx @s1444/clayform init-project --stack r3f --template vintage_camera -o ./camera-showcase
 npx @s1444/clayform create "gold lightning 3D SaaS icon" -o icon.glb
 npx @s1444/clayform demo -o ./clayform-demo
 
@@ -150,7 +153,7 @@ npx @s1444/clayform retarget knight dance.bvh -o knight_dance.glb --clip-id danc
 
 # Convert 2D SVG logo into beveled 3D glTF, or export Svelte / React / R3F / Threlte hero
 npx @s1444/clayform svg logo.svg -o logo.glb --depth 0.08
-npx @s1444/clayform web robot -o RobotHero.r3f.tsx --interaction cursor-follow
+npx @s1444/clayform web chronograph_watch -o WatchHero.r3f.tsx --interaction cursor-follow
 
 # Playable Godot 4 (.glb + .tscn + .gd) or Unity (.glb + Controller.cs) prefab
 npx @s1444/clayform prefab knight -o ./godot/actors/knight --engine godot --skeleton humanoid
@@ -160,20 +163,22 @@ npx @s1444/clayform spritesheet knight -o ./sprites --directions 8 --tile 64 --p
 npx @s1444/clayform fracture barrel -o ./barrel-damage --chunks 6 --engine godot
 ```
 
-## MCP Tools (30 Tools)
+## MCP Tools (36 Tools)
 
 | Tool | What it does |
 |---|---|
+| `pathtrace` | Zero-GPU CPU SAH-BVH ray-tracer / path-tracer: multi-bounce glass refraction, prism dispersion, volumetric SSS, per-pixel micro-normals, HDR softboxes & DoF |
 | `quick_create` | One-shot deterministic prompt-to-3D scene scaffold with physical PBR, weathering, fur/cloth & studio lighting |
+| `create_starter_project` | Scaffolds a complete runnable `godot`, `unity`, `r3f`, or `sveltekit` 3D project pre-loaded with any Clayform asset |
 | `guide` | Complete scene manual & JSON Schema |
-| `list_templates` · `list_parts` · `list_macros` | 47 verified templates, 19 snap-on library parts, and 7 parametric macros (`building`, `vehicle`, `foliage`, `weapon`, `modular_wall`, `biome_tile`, `ui_3d_icon`) |
+| `list_templates` · `list_parts` · `list_macros` | 53 verified templates (6 hyper-real studio masterpieces + 47 game templates), 19 snap-on library parts, and 7 parametric macros |
 | `new_scene` · `list_scenes` · `get_scene` · `import_scene` | Workspace scene lifecycle & world-space inspection |
 | `edit` · `auto_fix` · `history` | Atomic batches (parts, macros, SVGs, sculpts, clips, effects, punctual lights, cameras) + automatic critic repair + undo/redo/snapshots |
 | `retopo_scene` | Quad-dominant retopology (`.obj` quads) + Conformal LSCM UVs + High-to-Low normal/AO/ORM map baking |
 | `retarget_animation` | External `.bvh` MoCap & Mixamo/Quaternius `.glb` animation import and anti-foot-slide retargeting |
-| `render` · `beauty` · `preview_motion` · `preview_effect` | Multi-view sheets, refractive/punctual-lit shadow-mapped `beauty` turntables, clip strips, and VFX flipbooks |
+| `render` · `beauty` · `preview_motion` · `preview_effect` | Multi-view sheets, refractive/punctual-lit `beauty` turntables (`quality: "standard" \| "hyper"`), clip strips, and VFX flipbooks |
 | `inspect` · `measure` · `compare_reference` | Geometric/motion critics, exact surface distances & pixel picking, and single/multi-view reference image IoU fitting |
-| `export` · `export_kit` · `create_asset_pack` | Khronos-valid `.glb` (with `KHR_materials_*`, `KHR_lights_punctual`, cameras, conformal UVs) / quad `.obj`, shared PBR atlases, and biome packs |
+| `export` · `export_kit` · `create_asset_pack` | Khronos-valid `.glb` (with `KHR_materials_anisotropy`, `KHR_materials_dispersion`, `transmission`, `volume`, `clearcoat`, `sheen`, `iridescence`) / quad `.obj`, shared PBR atlases, and biome packs |
 | `export_web` | Interactive `.svelte`, `.threlte.svelte`, `.tsx`, `.r3f.tsx`, and `.html` 3D hero components |
 | `export_prefab` · `sync_engine` | Playable Godot 4 (`.tscn` + `.gd`) / Unity (`Controller.cs`) prefabs and live project sync with engine colliders |
 | `bake_spritesheet` · `fracture_scene` | 8-direction 2.5D sprite sheets + 2D normal maps (`_n.png`) + `.tres`, and 3D Voronoi destruction states |

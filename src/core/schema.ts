@@ -182,10 +182,15 @@ export const Material = z.strictObject({
 	sheen: num.min(0).max(1).optional().describe('velvet / microfiber grazing sheen 0..1 (exports KHR_materials_sheen)'),
 	sheenColor: Color.optional().describe('sheen tint color'),
 	iridescence: num.min(0).max(1).optional().describe('thin-film soap/visor/crystal iridescence 0..1 (exports KHR_materials_iridescence)'),
+	subsurface: num.min(0).max(1).optional().describe('translucent subsurface light scattering 0..1 for jade, skin, wax, marble, porcelain, leaves'),
+	subsurfaceColor: Color.optional().describe('internal subsurface scatter tint color (default warmer/richer base color)'),
+	anisotropy: num.min(0).max(1).optional().describe('directional brushed-metal / spun-dial highlight stretch 0..1 (exports KHR_materials_anisotropy)'),
+	anisotropyRotation: num.min(-180).max(180).optional().describe('anisotropy brush angle in degrees -180..180'),
+	dispersion: num.min(0).max(2).optional().describe('chromatic prism dispersion in crystal/diamond glass 0..2 (exports KHR_materials_dispersion)'),
 	weathering: Weathering.optional().describe('procedural SDF curvature edge-wear, cavity dirt, and top-down moss/dust'),
 	preset: z
 		.strictObject({
-			kind: z.enum(PRESETS).describe('wood, planks, brick, stone, cobbles, tiles, metal, rust, fabric, leather, grass, bark, marble, sand, glass, water, chrome, car_paint, velvet, crystal_gem, ceramic'),
+			kind: z.enum(PRESETS).describe('wood, planks, brick, stone, cobbles, tiles, metal, rust, fabric, leather, grass, bark, marble, sand, glass, water, chrome, car_paint, velvet, crystal_gem, ceramic, brushed_metal, carbon_fiber, knurled, anodized, damascus, jade, amber'),
 			scale: pos.optional().describe('feature size in meters (a brick, a board, a stone); each kind has a sensible default'),
 			accent: Color.optional().describe('the second colour (mortar, grout, rust, grain); default derived from the base colour'),
 			relief: num.min(0).max(1).optional().describe('how deep the grooves read: crevice shading, and the normal map in textured exports (default 0.6)')

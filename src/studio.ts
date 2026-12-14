@@ -231,17 +231,30 @@ export function upgradeToHyperRealMaterials(
 				pr?.clearcoatRoughness ?? presetPhys.clearcoatRoughness ?? (typeof oldMat.clearcoatRoughness === 'number' ? oldMat.clearcoatRoughness : 0.08);
 			const sheen = pr?.sheen ?? presetPhys.sheen ?? (typeof oldMat.sheen === 'number' ? oldMat.sheen : 0);
 			const iridescence = pr?.iridescence ?? presetPhys.iridescence ?? (typeof oldMat.iridescence === 'number' ? oldMat.iridescence : 0);
+			const anisotropy = pr?.anisotropy ?? presetPhys.anisotropy ?? 0;
+			const anisotropyRotation = pr?.anisotropyRotation ? (pr.anisotropyRotation * Math.PI) / 180 : 0;
+			const dispersion = pr?.dispersion ?? presetPhys.dispersion ?? 0;
+			const subsurface = pr?.subsurface ?? presetPhys.subsurface ?? 0;
 			const opacity = pr?.opacity ?? (typeof oldMat.opacity === 'number' ? oldMat.opacity : 1);
+
+			// Subsurface translucent materials (jade, wax, marble, porcelain) map cleanly to physical volume transmission + scattering attenuation in WebGL2
+			const effectiveTransmission = transmission > 0 ? transmission : subsurface > 0.15 ? Math.min(0.68, subsurface * 0.65) : 0;
+			const effectiveThickness = effectiveTransmission > 0 ? Math.max(0.14, thickness || (subsurface > 0 ? 0.35 : 0.12)) : thickness;
 
 			const params: Record<string, unknown> = {
 				name: matName || 'clayform_physical',
 				vertexColors: hasVertexColors || Boolean(oldMat.vertexColors),
-				roughness: typeof oldMat.roughness === 'number' ? oldMat.roughness : (pr?.roughness ?? 0.65),
-				metalness: transmission > 0 ? 0 : typeof oldMat.metalness === 'number' ? oldMat.metalness : (pr?.metalness ?? 0),
+				roughness:
+					subsurface > 0.15 && transmission === 0
+						? Math.max(0.18, pr?.roughness ?? 0.25)
+						: typeof oldMat.roughness === 'number'
+							? oldMat.roughness
+							: (pr?.roughness ?? 0.65),
+				metalness: effectiveTransmission > 0 ? 0 : typeof oldMat.metalness === 'number' ? oldMat.metalness : (pr?.metalness ?? 0),
 				envMapIntensity,
 				ior,
-				transmission,
-				thickness: transmission > 0 ? Math.max(0.08, thickness) : thickness,
+				transmission: effectiveTransmission,
+				thickness: effectiveThickness,
 				clearcoat,
 				clearcoatRoughness,
 				sheen,
@@ -249,6 +262,14 @@ export function upgradeToHyperRealMaterials(
 				iridescence,
 				iridescenceIOR: 1.3
 			};
+
+			if (anisotropy > 0) {
+				params.anisotropy = anisotropy;
+				params.anisotropyRotation = anisotropyRotation;
+			}
+			if (dispersion > 0 && effectiveTransmission > 0) {
+				params.dispersion = dispersion;
+			}
 
 			if (oldMat.color) params.color = oldMat.color;
 			if (oldMat.map) params.map = oldMat.map;
@@ -259,9 +280,10 @@ export function upgradeToHyperRealMaterials(
 			if (oldMat.emissive) params.emissive = oldMat.emissive;
 			if (typeof oldMat.emissiveIntensity === 'number') params.emissiveIntensity = oldMat.emissiveIntensity;
 
-			if (pr?.attenuationColor && transmission > 0) {
-				params.attenuationColor = new THREE.Color().setRGB(pr.attenuationColor[0], pr.attenuationColor[1], pr.attenuationColor[2]);
-				params.attenuationDistance = Math.max(0.15, thickness * 2.5 || 0.5);
+			const attCol = pr?.attenuationColor ?? (subsurface > 0 ? (pr?.subsurfaceColor ?? pr?.color ?? null) : null);
+			if (attCol && effectiveTransmission > 0) {
+				params.attenuationColor = new THREE.Color().setRGB(attCol[0], attCol[1], attCol[2]);
+				params.attenuationDistance = subsurface > 0 && transmission === 0 ? 0.18 : Math.max(0.15, effectiveThickness * 2.5 || 0.5);
 			}
 			if (sheen > 0) {
 				const sc: RGB = pr?.sheenColor ?? pr?.color ?? [0.9, 0.9, 0.95];
@@ -271,14 +293,13 @@ export function upgradeToHyperRealMaterials(
 				params.transparent = true;
 				params.opacity = opacity;
 			}
-			if ((isFur || opacity < 1 || transmission > 0 || oldMat.side === THREE.DoubleSide) && THREE.DoubleSide !== undefined) {
+			if ((isFur || opacity < 1 || effectiveTransmission > 0 || oldMat.side === THREE.DoubleSide) && THREE.DoubleSide !== undefined) {
 				params.side = THREE.DoubleSide;
 			}
 
-			if (transmission > 0) {
+			if (effectiveTransmission > 0) {
 				transmissive++;
-				// Transmissive glass refracts objects behind it instead of casting solid black opaque shadows
-				obj.castShadow = opacity > 0.65 && transmission < 0.75;
+				obj.castShadow = opacity > 0.65 && effectiveTransmission < 0.75;
 			}
 			if (clearcoat > 0) clearcoated++;
 			upgraded++;
@@ -293,6 +314,75 @@ export function upgradeToHyperRealMaterials(
 	});
 
 	return { upgraded, transmissive, clearcoated };
+}
+
+/**
+ * Generates a high-contrast equirectangular photography studio softbox environment `DataTexture`
+ * (key octabox, tall rim stripbox, overhead scrim, darkroom contrast horizon) for Three.js `PMREMGenerator.fromEquirectangular`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function createStudioSoftboxEnvTexture(THREE: any, preset: StudioRigPreset = 'product_glass', width = 256, height = 128): any {
+	if (!THREE.DataTexture) return null;
+	const data = new Uint8Array(width * height * 4);
+	const isNeon = preset === 'cyber_neon';
+	const isRim = preset === 'cinematic_rim';
+
+	const keyCol: RGB = isNeon ? [0.2, 0.92, 1.0] : isRim ? [1.0, 0.82, 0.62] : [1.0, 0.97, 0.93];
+	const rimCol: RGB = isNeon ? [1.0, 0.22, 0.72] : [0.68, 0.82, 1.0];
+
+	for (let y = 0; y < height; y++) {
+		const v = 1 - (y + 0.5) / height;
+		const theta = (1 - v) * Math.PI;
+		const sinT = Math.sin(theta), cosT = Math.cos(theta);
+		for (let x = 0; x < width; x++) {
+			const u = (x + 0.5) / width;
+			const phi = (u * 2 - 1) * Math.PI;
+			const dx = sinT * Math.cos(phi);
+			const dy = cosT;
+			const dz = sinT * Math.sin(phi);
+
+			// Dark studio contrast dome + subtle horizon bounce
+			const dome = Math.max(0, dy) * 0.16 + 0.06;
+			const horizon = Math.exp(-Math.pow((dy - 0.03) / 0.12, 2)) * 0.22;
+			let r = dome + horizon;
+			let g = dome + horizon * 1.03;
+			let b = dome * 1.08 + horizon * 1.1;
+
+			// Key Octabox around (0.58, 0.65, 0.48)
+			const kd = dx * 0.58 + dy * 0.65 + dz * 0.48;
+			if (kd > 0.84) {
+				const k = Math.min(1, (kd - 0.84) / 0.05);
+				r += keyCol[0] * 1.35 * k;
+				g += keyCol[1] * 1.35 * k;
+				b += keyCol[2] * 1.35 * k;
+			}
+			// Tall Rim Stripbox around (-0.68, 0.35, -0.62)
+			if (Math.abs(dx + 0.68) < 0.16 && dz < -0.35 && dy > -0.1 && dy < 0.78) {
+				r += rimCol[0] * 1.15;
+				g += rimCol[1] * 1.15;
+				b += rimCol[2] * 1.15;
+			}
+			// Overhead Scrim
+			if (dy > 0.88) {
+				const topK = (dy - 0.88) / 0.12;
+				r += 0.85 * topK;
+				g += 0.87 * topK;
+				b += 0.92 * topK;
+			}
+
+			const o = (y * width + x) * 4;
+			data[o] = Math.min(255, Math.round(Math.pow(Math.min(1, r / 1.45), 1 / 2.2) * 255));
+			data[o + 1] = Math.min(255, Math.round(Math.pow(Math.min(1, g / 1.45), 1 / 2.2) * 255));
+			data[o + 2] = Math.min(255, Math.round(Math.pow(Math.min(1, b / 1.45), 1 / 2.2) * 255));
+			data[o + 3] = 255;
+		}
+	}
+
+	const tex = new THREE.DataTexture(data, width, height);
+	if (THREE.EquirectangularReflectionMapping !== undefined) tex.mapping = THREE.EquirectangularReflectionMapping;
+	if (THREE.SRGBColorSpace !== undefined) tex.colorSpace = THREE.SRGBColorSpace;
+	tex.needsUpdate = true;
+	return tex;
 }
 
 /* ------------------------------------------- Studio Lights & Cameras */

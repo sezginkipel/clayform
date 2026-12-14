@@ -75,6 +75,11 @@ export interface Prim {
 	sheen: number;
 	sheenColor: RGB | null;
 	iridescence: number;
+	subsurface: number;
+	subsurfaceColor: RGB | null;
+	anisotropy: number;
+	anisotropyRotation: number;
+	dispersion: number;
 	weathering: CompiledWeathering | null;
 	decals: Decal[];
 	fur: (Omit<Fur, 'color' | 'tipColor'> & { rootColor: RGB; tipColor: RGB }) | null;
@@ -347,6 +352,11 @@ export function compile(scene: Scene): Compiled {
 			sheen: m.sheen ?? phys.sheen ?? 0,
 			sheenColor: m.sheenColor ? resolveColor(scene, m.sheenColor) : (m.sheen ?? phys.sheen ?? 0) > 0 ? liftRgb(baseColor, 0.35) : null,
 			iridescence: m.iridescence ?? phys.iridescence ?? 0,
+			subsurface: m.subsurface ?? phys.subsurface ?? 0,
+			subsurfaceColor: m.subsurfaceColor ? resolveColor(scene, m.subsurfaceColor) : (m.subsurface ?? phys.subsurface ?? 0) > 0 ? liftRgb(baseColor, 0.25) : null,
+			anisotropy: m.anisotropy ?? phys.anisotropy ?? 0,
+			anisotropyRotation: m.anisotropyRotation ?? 0,
+			dispersion: m.dispersion ?? phys.dispersion ?? 0,
 			weathering: m.weathering
 				? {
 						edgeWear: m.weathering.edgeWear ?? 0,

@@ -1410,6 +1410,35 @@
                 "minimum": 0,
                 "maximum": 1
               },
+              "subsurface": {
+                "description": "translucent subsurface light scattering 0..1 for jade, skin, wax, marble, porcelain, leaves",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "subsurfaceColor": {
+                "description": "internal subsurface scatter tint color (default warmer/richer base color)",
+                "type": "string",
+                "pattern": "^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|[a-z][a-z0-9_]{0,31})$"
+              },
+              "anisotropy": {
+                "description": "directional brushed-metal / spun-dial highlight stretch 0..1 (exports KHR_materials_anisotropy)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "anisotropyRotation": {
+                "description": "anisotropy brush angle in degrees -180..180",
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              },
+              "dispersion": {
+                "description": "chromatic prism dispersion in crystal/diamond glass 0..2 (exports KHR_materials_dispersion)",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 2
+              },
               "weathering": {
                 "description": "procedural SDF curvature edge-wear, cavity dirt, and top-down moss/dust",
                 "type": "object",
@@ -1495,9 +1524,16 @@
                       "car_paint",
                       "velvet",
                       "crystal_gem",
-                      "ceramic"
+                      "ceramic",
+                      "brushed_metal",
+                      "carbon_fiber",
+                      "knurled",
+                      "anodized",
+                      "damascus",
+                      "jade",
+                      "amber"
                     ],
-                    "description": "wood, planks, brick, stone, cobbles, tiles, metal, rust, fabric, leather, grass, bark, marble, sand, glass, water, chrome, car_paint, velvet, crystal_gem, ceramic"
+                    "description": "wood, planks, brick, stone, cobbles, tiles, metal, rust, fabric, leather, grass, bark, marble, sand, glass, water, chrome, car_paint, velvet, crystal_gem, ceramic, brushed_metal, carbon_fiber, knurled, anodized, damascus, jade, amber"
                   },
                   "scale": {
                     "description": "feature size in meters (a brick, a board, a stone); each kind has a sensible default",

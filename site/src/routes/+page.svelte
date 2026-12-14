@@ -2,16 +2,17 @@
 	import { DEFAULT_DESCRIPTION, INSTALL, NPM, REPO, SITE_NAME, SITE_URL, VERSION } from '$lib/meta';
 
 	let { data } = $props();
-	type ClientTab = 'claude' | 'cursor' | 'vscode' | 'windsurf' | 'cli';
+	type ClientTab = 'claude' | 'cursor' | 'vscode' | 'windsurf' | 'starter' | 'cli';
 	let activeClient = $state<ClientTab>('claude');
 	let copied = $state(false);
 	let copiedPromptIdx = $state<number | null>(null);
+	let copiedMasterIdx = $state<number | null>(null);
 
 	const CLIENT_SNIPPETS: Record<ClientTab, { label: string; cmd: string; hint: string }> = {
 		claude: {
 			label: 'Claude Code',
 			cmd: INSTALL,
-			hint: 'Adds all 30 Clayform MCP tools directly to Claude Code.'
+			hint: 'Adds all 36 Clayform MCP tools (including pathtrace & create_starter_project) to Claude Code.'
 		},
 		cursor: {
 			label: 'Cursor',
@@ -28,12 +29,56 @@
 			cmd: 'npx -y @s1444/clayform init-agent --target windsurf',
 			hint: 'Writes .windsurf/rules/clayform.md and MCP config.'
 		},
+		starter: {
+			label: 'Starter App',
+			cmd: 'npx -y @s1444/clayform init-project --stack r3f --template chronograph_watch -o ./watch-3d',
+			hint: 'Scaffolds a complete runnable R3F, SvelteKit, Godot 4, or Unity 3D project in seconds.'
+		},
 		cli: {
-			label: '10s CLI Demo',
-			cmd: 'npx -y @s1444/clayform create "weathered cyberpunk robot with glass visor and chamfer" -o mech.glb',
-			hint: 'Zero setup — builds a Khronos-valid GLB on CPU in seconds.'
+			label: 'CPU Path-Trace',
+			cmd: 'npx -y @s1444/clayform pathtrace chronograph_watch -o watch.png --size 768 --samples 4',
+			hint: 'Zero GPU — ray-traces multi-bounce sapphire glass refraction + micro-surface PBR on CPU.'
 		}
 	};
+
+	const HYPERREAL_SHOWCASE = [
+		{
+			id: 'chronograph_watch',
+			title: 'Mechanical Dive Chronograph',
+			tag: 'Sapphire IOR 1.77 + Brushed Titanium',
+			spec: 'Domed sapphire crystal refracting gold, chrome & crimson hands over sunburst dial and twin sub-dials.'
+		},
+		{
+			id: 'vintage_camera',
+			title: 'Rangefinder Camera',
+			tag: 'Iridescent Coated Lens + Knurled Brass',
+			spec: 'Multi-element anti-reflective coated optic over dark iris, diamond-knurled dials & pebble leatherette.'
+		},
+		{
+			id: 'crystal_decanter',
+			title: 'Cut-Crystal Elixir Decanter',
+			tag: 'Dispersion + Amber Liquid Volume',
+			spec: 'Octagonal dispersive crystal vessel housing refractive golden-amber liquid, siphon tube & prism stopper.'
+		},
+		{
+			id: 'tactical_helmet',
+			title: 'Hard-Surface Pilot Helmet',
+			tag: 'SDF Curvature Wear + Carbon Twill',
+			spec: 'Gunmetal shell with Laplacian curvature titanium edge-wear, carbon mandibles & cyan HUD behind iridescent visor.'
+		},
+		{
+			id: 'jade_guardian',
+			title: 'Imperial Jade Guardian',
+			tag: 'Volumetric Subsurface Scattering',
+			spec: 'Carved emerald nephrite where thin horns and dorsal fins glow with BVH thickness subsurface scattering.'
+		},
+		{
+			id: 'studio_headphones',
+			title: 'Reference Planar Headphones',
+			tag: 'Carbon Fiber + Knurled Copper + Velvet',
+			spec: 'Carbon-twill earcups, knurled copper open-back grilles, Charlie velvet earpads & leather suspension strap.'
+		}
+	];
 
 	const STARTER_PROMPTS = [
 		{
@@ -68,6 +113,16 @@
 		}
 	}
 
+	async function copyMasterCmd(idx: number, id: string) {
+		try {
+			await navigator.clipboard.writeText(`npx -y @s1444/clayform pathtrace ${id} -o ${id}.png --size 768 --samples 6`);
+			copiedMasterIdx = idx;
+			setTimeout(() => (copiedMasterIdx = null), 1800);
+		} catch {
+			copiedMasterIdx = null;
+		}
+	}
+
 	async function copyPrompt(idx: number, text: string) {
 		try {
 			await navigator.clipboard.writeText(`Use Clayform quick_create to build: "${text}", then render a beauty preview and export a GLB.`);
@@ -78,7 +133,7 @@
 		}
 	}
 
-	const pageTitle = 'Clayform — Headless 3D Workshop & MCP Server for AI Agents, Games & Web';
+	const pageTitle = 'Clayform — Hyper-Real 3D Workshop, CPU BVH Path-Tracer & MCP Server for AI Agents';
 	const jsonLd = JSON.stringify({
 		'@context': 'https://schema.org',
 		'@graph': [
@@ -95,7 +150,7 @@
 				'@id': `${SITE_URL}/#software`,
 				name: SITE_NAME,
 				applicationCategory: 'DeveloperApplication',
-				applicationSubCategory: '3D Modeling & Animation MCP Server',
+				applicationSubCategory: '3D Modeling, Path-Tracing & Animation MCP Server',
 				operatingSystem: 'Windows, macOS, Linux (Node.js >= 20)',
 				softwareVersion: VERSION,
 				license: 'https://www.apache.org/licenses/LICENSE-2.0',
@@ -110,13 +165,13 @@
 					priceCurrency: 'USD'
 				},
 				featureList: [
+					'Zero-GPU CPU SAH-BVH Hybrid Path-Tracer (renderPathtraced / pathtrace MCP): multi-bounce glass refraction, dispersion, volumetric subsurface scattering & per-pixel micro-surface normals',
+					'28 physical & procedural micro-surface presets (brushed_metal, carbon_fiber, knurled, damascus, jade, amber, glass, car_paint, velvet) + Khronos KHR_materials_anisotropy & dispersion',
+					'One-command runnable 3D starter project scaffolding (create_starter_project / init-project) for Godot 4, Unity, React Three Fiber, and SvelteKit',
 					'One-shot deterministic Prompt-to-3D (quick_create MCP tool & clayform create CLI) at $0 API cost',
-					'Hyper-realistic glTF 2.0 PBR: refractive glass transmission, IOR, volume absorption, clearcoat, sheen, iridescence & SDF curvature weathering',
 					'Clean quad-dominant retopology (exportQuadObj), Conformal LSCM UV unwrapping, PNG decals & High-to-Low normal/ORM baking',
 					'Smooth heat-diffusion multi-bone skinning, pole-target & 3D FABRIK IK, external .bvh MoCap & Mixamo .glb animation retargeting',
-					'Procedural 3D hair/fur/grass cards, SDF body-collision cloth, 3D Catmull-Rom curve arrays, surface shrinkwrap & 45-deg CAD chamfers',
-					'Zero-GPU core (@s1444/clayform & /browser) + optional @s1444/clayform/studio GPU Three.js physical rendering tier',
-					'Playable Godot 4 (.tscn + .gd) & Unity (Controller.cs) prefabs, instanced multi-node scene graphs, and Svelte/Threlte/React/R3F web heroes'
+					'Optional @s1444/clayform/studio GPU Three.js physical rendering tier with procedural HDR softbox IBL and 2048px PCF soft shadows'
 				],
 				potentialAction: {
 					'@type': 'ViewAction',
@@ -151,12 +206,12 @@
 
 <main id="main">
 	<section class="lead">
-		<p class="eyebrow">Open source · v{VERSION} · 30 MCP Tools · Zero-GPU Core + Optional Physical GPU Studio · Apache-2.0</p>
-		<h1>Headless 3D modeling, retopology and animation — built for AI agents, games and the web.</h1>
+		<p class="eyebrow">Open source · v{VERSION} · 36 MCP Tools · Zero-GPU CPU BVH Path-Tracer + Physical GPU Studio · Apache-2.0</p>
+		<h1>Hyper-realistic 3D modeling, CPU path-tracing, retopology &amp; animation — built for AI agents, games and the web.</h1>
 		<p class="sub">
-			No Blender, no GPU server, no API fees. Author semantic 3D scenes with refractive glass, clearcoat, SDF curvature weathering, fur cards,
-			and collision cloth. Quad-retopologize and bake normal maps, retarget <code>.bvh</code> &amp; Mixamo <code>.glb</code> animations, and export
-			Khronos-valid glTF, playable Godot/Unity prefabs, or Svelte, Threlte, React &amp; R3F components.
+			No Blender, no GPU server, no API fees. Ray-trace multi-bounce sapphire glass refraction, prism dispersion, volumetric subsurface
+			scattering, and 28 micro-surface PBR presets on CPU. Quad-retopologize and bake normal maps, retarget <code>.bvh</code> &amp; Mixamo
+			<code>.glb</code> animations, and scaffold runnable Godot 4, Unity, R3F &amp; SvelteKit 3D apps in one command.
 		</p>
 
 		<div class="client-tabs" role="tablist" aria-label="Install method">
@@ -183,15 +238,45 @@
 
 		<div class="cta-row">
 			<a class="cta-primary" href="/play" data-agent-action="open-playground">Try Live 3D Studio (No Install) →</a>
-			<a class="cta-secondary" href="/docs/realism">Physical PBR &amp; Retopo Guide</a>
-			<a class="cta-secondary" href="/benchmark">10/10 Blender Parity</a>
+			<a class="cta-secondary" href="/docs/realism">CPU Path-Tracer &amp; PBR Guide</a>
+			<a class="cta-secondary" href="/benchmark">10/10 Parity &amp; Token Benchmarks</a>
 		</div>
 	</section>
+
+	{#if data.shots.hyperreal}
+		<section class="realism-strip" aria-labelledby="hyperreal-title">
+			<div class="strip-head">
+				<h2 id="hyperreal-title">Zero-GPU CPU SAH-BVH Path-Traced Showcase</h2>
+				<a href="/play?template=chronograph_watch">Inspect &amp; ray-trace live in /play →</a>
+			</div>
+			<img
+				src={data.shots.hyperreal}
+				alt="Six Clayform v0.20 photorealistic templates ray-traced 100% on CPU: Chronograph Watch with sapphire IOR 1.77 glass refraction, Rangefinder Camera with coated iridescent lens, Cut-Crystal Decanter with amber liquid dispersion, Tactical Pilot Helmet with SDF curvature edge-wear, Imperial Jade Guardian with volumetric subsurface scattering, and Planar Headphones with carbon twill and knurled copper"
+				width="1408"
+				height="996"
+			/>
+			<div class="prompt-grid">
+				{#each HYPERREAL_SHOWCASE as item, idx (item.id)}
+					<article class="prompt-card">
+						<span class="prompt-tag">{item.tag}</span>
+						<h3>{item.title}</h3>
+						<p class="prompt-text">{item.spec}</p>
+						<div class="prompt-actions">
+							<a href={`/play?template=${item.id}`} data-agent-action="launch-hyperreal">Open in 3D Studio →</a>
+							<button type="button" onclick={() => copyMasterCmd(idx, item.id)}>
+								{copiedMasterIdx === idx ? 'Copied CLI' : 'Copy pathtrace CLI'}
+							</button>
+						</div>
+					</article>
+				{/each}
+			</div>
+		</section>
+	{/if}
 
 	{#if data.shots.realism}
 		<section class="realism-strip" aria-labelledby="realism-title">
 			<div class="strip-head">
-				<h2 id="realism-title">One-shot Prompt-to-3D + Physical PBR</h2>
+				<h2 id="realism-title">One-shot Prompt-to-3D + Physical Game Assets</h2>
 				<a href="/play">Generate your own in /play →</a>
 			</div>
 			<img
@@ -199,6 +284,7 @@
 				alt="Four real Clayform beauty renders: cobalt glass potion with IOR and clearcoat, weathered cyberpunk robot with CAD chamfer, royal knight with 3D fur cards and velvet cape, and forest biome tile macro"
 				width="1368"
 				height="404"
+				loading="lazy"
 			/>
 			<div class="prompt-grid">
 				{#each STARTER_PROMPTS as item, idx (item.title)}
@@ -231,8 +317,9 @@
 			{/each}
 		</ul>
 		<p class="caption">
-			{data.templates.length} templates, each passing every critic, all drawn by Clayform's own renderer. Agents start from the closest
-			one and edit it — or <a href="/play">try all 47 templates live in the browser 3D Playground</a>.
+			{data.templates.length} templates (including 6 photorealistic studio masterpieces), each passing every critic, all drawn by Clayform's
+			own zero-GPU renderers. Agents start from the closest one and edit it — or
+			<a href="/play">try all {data.templates.length} templates live in the browser 3D Studio</a>.
 		</p>
 	</section>
 

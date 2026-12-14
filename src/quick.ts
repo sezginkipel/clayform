@@ -102,6 +102,12 @@ const COLOR_THEMES: ColorTheme[] = [
 ];
 
 const TEMPLATE_SYNONYMS: Array<{ id: string; words: string[] }> = [
+	{ id: 'chronograph_watch', words: ['watch', 'chronograph', 'timepiece', 'wristwatch', 'rolex', 'horology'] },
+	{ id: 'vintage_camera', words: ['camera', 'rangefinder', 'dslr', 'mirrorless', 'leica', 'lens'] },
+	{ id: 'crystal_decanter', words: ['decanter', 'perfume', 'parfum', 'flakon', 'whiskey', 'bourbon', 'carafe'] },
+	{ id: 'tactical_helmet', words: ['helmet', 'pilot helmet', 'tactical helmet', 'spartan', 'visor helmet'] },
+	{ id: 'jade_guardian', words: ['jade', 'statue', 'sculpture', 'figurine', 'totem', 'foo dog'] },
+	{ id: 'studio_headphones', words: ['headphones', 'headset', 'earphones', 'audiophile'] },
 	{ id: 'knight', words: ['knight', 'paladin', 'warrior', 'armor', 'armour', 'medieval', 'crusader'] },
 	{ id: 'robot', words: ['robot', 'mech', 'mecha', 'android', 'droid', 'cyborg', 'bot', 'automaton'] },
 	{ id: 'wizard', words: ['wizard', 'mage', 'sorcerer', 'witch', 'warlock', 'necromancer'] },
@@ -238,16 +244,7 @@ function selectBase(prompt: string, customName?: string): { scene: Scene; base: 
 		};
 	}
 
-	// 2. Direct template ID match
-	for (const tpl of TEMPLATES) {
-		if (hasAny(lower, [tpl.id])) {
-			const clone = structuredClone(tpl.scene);
-			clone.name = customName ?? makeTitle(prompt, tpl.title);
-			return { scene: clone, base: `template:${tpl.id}` };
-		}
-	}
-
-	// 3. Synonym match across all 47 templates
+	// 2. Prioritized synonym & studio masterpiece match across all 53 templates
 	for (const entry of TEMPLATE_SYNONYMS) {
 		if (hasAny(lower, entry.words)) {
 			const tpl = getTemplate(entry.id);
@@ -256,6 +253,15 @@ function selectBase(prompt: string, customName?: string): { scene: Scene; base: 
 				clone.name = customName ?? makeTitle(prompt, tpl.title);
 				return { scene: clone, base: `template:${tpl.id}` };
 			}
+		}
+	}
+
+	// 3. Direct template ID match (longest IDs first so compound names win over short substrings)
+	for (const tpl of [...TEMPLATES].sort((a, b) => b.id.length - a.id.length)) {
+		if (hasAny(lower, [tpl.id, tpl.id.replace(/_/g, ' ')])) {
+			const clone = structuredClone(tpl.scene);
+			clone.name = customName ?? makeTitle(prompt, tpl.title);
+			return { scene: clone, base: `template:${tpl.id}` };
 		}
 	}
 

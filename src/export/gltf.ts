@@ -201,7 +201,8 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 	let usesEmissiveStrength = false;
 	const materialFor = (pi: number, isFurMesh = false): number => {
 		const p = prims[pi];
-		const doubleSided = isFurMesh || !!(p && (p.part.cloth || p.opacity < 1 || p.transmission > 0));
+		const hasVolume = !!(p && !toon && p.thickness > 0 && (p.transmission > 0 || p.opacity < 1));
+		const doubleSided = isFurMesh || !!(p && (p.part.cloth || ((p.opacity < 1 || p.transmission > 0) && !hasVolume)));
 		const key = p
 			? [
 					p.roughness.toFixed(2),
@@ -218,6 +219,9 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 					p.sheen.toFixed(3),
 					p.sheenColor ? p.sheenColor.map((c) => c.toFixed(3)).join(',') : '-',
 					p.iridescence.toFixed(3),
+					p.anisotropy.toFixed(3),
+					p.anisotropyRotation.toFixed(2),
+					p.dispersion.toFixed(3),
 					doubleSided ? '2s' : '1s'
 				].join('|')
 			: 'default';
@@ -298,6 +302,19 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 				};
 				extensionsUsed.add('KHR_materials_iridescence');
 			}
+			if (p.anisotropy > 0) {
+				ext.KHR_materials_anisotropy = {
+					anisotropyStrength: p.anisotropy,
+					...(p.anisotropyRotation !== 0 ? { anisotropyRotation: +((p.anisotropyRotation * Math.PI) / 180).toFixed(5) } : {})
+				};
+				extensionsUsed.add('KHR_materials_anisotropy');
+			}
+			if (p.dispersion > 0 && p.transmission > 0) {
+				ext.KHR_materials_dispersion = {
+					dispersion: p.dispersion
+				};
+				extensionsUsed.add('KHR_materials_dispersion');
+			}
 		}
 		if (toon) {
 			// the light is already in the colors
@@ -326,9 +343,23 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 		// with an atlas, vertices are split along chart seams
 		const m: MeshData = am ? remapMesh(src, am.remap, am.indices) : src;
 		const n = m.positions.length / 3;
+		const safeNormals = new Float32Array(n * 3);
+		for (let v = 0; v < n; v++) {
+			const nx = m.normals[v * 3];
+			const ny = m.normals[v * 3 + 1];
+			const nz = m.normals[v * 3 + 2];
+			const len = Math.hypot(nx, ny, nz);
+			if (len > 1e-6 && Number.isFinite(len)) {
+				safeNormals[v * 3] = nx / len;
+				safeNormals[v * 3 + 1] = ny / len;
+				safeNormals[v * 3 + 2] = nz / len;
+			} else {
+				safeNormals[v * 3 + 1] = 1;
+			}
+		}
 		const attrs: Record<string, number> = {
 			POSITION: w.accessor(m.positions, 'VEC3', FLOAT, { target: ARRAY_BUFFER, minmax: true }),
-			NORMAL: w.accessor(m.normals, 'VEC3', FLOAT, { target: ARRAY_BUFFER })
+			NORMAL: w.accessor(safeNormals, 'VEC3', FLOAT, { target: ARRAY_BUFFER })
 		};
 		if (am) attrs.TEXCOORD_0 = w.accessor(am.uv, 'VEC2', FLOAT, { target: ARRAY_BUFFER });
 		// our own tangents, matching how the normal map was baked, so no engine has to guess the frame
@@ -336,10 +367,10 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 		if (!am && forceMaterial === undefined) {
 			const col = new Float32Array(n * 4);
 			for (let v = 0; v < n; v++) {
-				const ao = bakeAo ? m.ao[v] : 1;
-				col[v * 4] = srgbToLinear(m.colors[v * 3]) * ao;
-				col[v * 4 + 1] = srgbToLinear(m.colors[v * 3 + 1]) * ao;
-				col[v * 4 + 2] = srgbToLinear(m.colors[v * 3 + 2]) * ao;
+				const ao = Math.min(1, Math.max(0, bakeAo ? m.ao[v] : 1));
+				col[v * 4] = Math.min(1, Math.max(0, srgbToLinear(Math.min(1, Math.max(0, m.colors[v * 3]))) * ao));
+				col[v * 4 + 1] = Math.min(1, Math.max(0, srgbToLinear(Math.min(1, Math.max(0, m.colors[v * 3 + 1]))) * ao));
+				col[v * 4 + 2] = Math.min(1, Math.max(0, srgbToLinear(Math.min(1, Math.max(0, m.colors[v * 3 + 2]))) * ao));
 				col[v * 4 + 3] = 1;
 			}
 			attrs.COLOR_0 = w.accessor(col, 'VEC4', FLOAT, { target: ARRAY_BUFFER });
