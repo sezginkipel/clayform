@@ -687,6 +687,54 @@ async function main() {
 			}
 			return;
 		}
+		case 'create': {
+			const { quickCreate } = await import('./quick.js');
+			const promptText = pos.join(' ').trim();
+			if (!promptText) die('usage: clayform create "<prompt>" [-o out.glb|out.clay.json] [--preview out.png] [--res 56]');
+			const res = flags.has('res') ? Number(flags.get('res')) : undefined;
+			const created = quickCreate(promptText, { name: flags.get('name'), resolution: res });
+			const defaultSlug = created.scene.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'model';
+			const out = flags.get('out') ?? `${defaultSlug}.glb`;
+			if (out.endsWith('.json')) {
+				writeFileSync(out, JSON.stringify(created.scene, null, 2) + '\n', 'utf8');
+				console.log(`${created.summary}\nwrote ${out}`);
+			} else {
+				const b = await simplifyBuild(await buildSceneAsync(created.scene));
+				const g = exportGlb(b, { rig: true });
+				writeFileSync(out, g.glb);
+				console.log(`${created.summary}\nwrote ${out} (${(g.glb.byteLength / 1024).toFixed(1)} KB, ${g.stats.triangles.toLocaleString('en')} tris)`);
+				if (flags.has('preview')) {
+					const shot = renderBeauty(b, { light: 'studio', size: 640 });
+					writeFileSync(flags.get('preview')!, shot.png);
+					console.log(`wrote preview ${flags.get('preview')}`);
+				}
+			}
+			return;
+		}
+		case 'demo': {
+			const { quickCreate } = await import('./quick.js');
+			const { mkdirSync } = await import('node:fs');
+			const { join } = await import('node:path');
+			const dir = flags.get('out') ?? './clayform-demo';
+			mkdirSync(dir, { recursive: true });
+			const demos = [
+				{ slug: 'glass-potion', prompt: 'crystal glass potion bottle with studio lighting' },
+				{ slug: 'weathered-mech', prompt: 'weathered cyberpunk robot with glass visor and chamfer' },
+				{ slug: 'knight-cape', prompt: 'royal knight with velvet cape and studio lighting' }
+			];
+			for (const item of demos) {
+				const created = quickCreate(item.prompt, { resolution: 48 });
+				const b = await simplifyBuild(await buildSceneAsync(created.scene));
+				const glb = exportGlb(b, { rig: true }).glb;
+				const shot = renderBeauty(b, { light: 'studio', size: 512 }).png;
+				writeFileSync(join(dir, `${item.slug}.clay.json`), JSON.stringify(created.scene, null, 2) + '\n', 'utf8');
+				writeFileSync(join(dir, `${item.slug}.glb`), glb);
+				writeFileSync(join(dir, `${item.slug}.png`), shot);
+				console.log(`✓ ${item.slug}: ${(glb.byteLength / 1024).toFixed(1)} KB GLB + 512px beauty PNG (${created.base})`);
+			}
+			console.log(`\nDemo bundle ready in ${dir}/\nTip: open any model with "npx @s1444/clayform view ${join(dir, 'weathered-mech.glb')}" or try https://clayform.sadelabs.site/play`);
+			return;
+		}
 		case 'guide':
 			console.log(GUIDE);
 			return;
@@ -698,10 +746,12 @@ async function main() {
 		default:
 			console.log(`clayform ${VERSION} — agent-native 3D workshop
 
+  clayform create "<prompt>" [-o out.glb|out.clay.json] [--preview out.png]   instant zero-cost prompt-to-3D asset
+  clayform demo [-o ./clayform-demo]    generate 3 showcase GLBs + studio PNG renders in seconds
   clayform mcp [--workspace dir]        start the MCP server (stdio)
   clayform serve [--port 8787] [--host 127.0.0.1] [--token T] [--workspace dir] [--max-sessions 16] [--idle 30] [--keep]
                                         MCP over streamable HTTP, a sandboxed workspace per session
-  clayform init-agent [--target cursor|claude|agents-md|mcp-json|all] [--stack godot|unity|unreal|sveltekit|nextjs|threejs]
+  clayform init-agent [--target cursor|claude|vscode|windsurf|agents-md|mcp-json|all] [--stack godot|unity|unreal|sveltekit|nextjs|threejs]
   clayform templates                    list templates
   clayform macros                       list parametric macro builders (building, vehicle, foliage, weapon, modular_wall, biome_tile, ui_3d_icon)
   clayform new <template> [-o file]     write a template as a .clay.json

@@ -5,6 +5,7 @@ export const load = () => ({
 	templates,
 	showcase: entries.slice(0, 1),
 	shots: {
+		realism: image('showcase-realism.png'),
 		goblin: image('goblin.png'),
 		parts: image('goblin-parts.png'),
 		walk: image('goblin-walk.png'),

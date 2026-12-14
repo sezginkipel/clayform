@@ -265,3 +265,9 @@ Retopologizes a sculpted SDF scene into a clean quad-dominant low-poly mesh with
 
 `{ scene, anim_path?, bvh_text?, clip_id?, speed? }`.
 Imports an external `.bvh` motion-capture file (path or inline `bvh_text`) or an animated `.glb` file (Mixamo, Quaternius, KayKit), automatically maps humanoid/creature bones onto the Clayform rig (aligning T-pose vs A-pose limb vectors and scaling root hip stride by leg-length ratio to eliminate foot sliding), saves the clip on the scene, and returns a rendered 5-frame motion preview strip.
+
+## `quick_create`
+
+`{ prompt, name?, resolution? }`.
+One-shot deterministic Prompt-to-3D scaffold (`0` API cost, runs 100% locally on CPU). Turns a natural-language description (e.g. `"weathered cyberpunk robot with glass visor and chamfer"`, `"cobalt glass potion bottle with studio lighting"`, `"forest biome tile"`, `"gold lightning 3D SaaS icon"`) into a validated `clayform/1` scene with physical PBR materials, SDF curvature weathering, fur cards, colliding cloth capes, and punctual studio lighting, saves it in the workspace, and returns a 2-view PNG preview + critic report.
+

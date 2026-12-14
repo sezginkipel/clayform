@@ -14,6 +14,7 @@ import {
 	MACROS,
 	parseBvh,
 	parseScene,
+	quickCreate,
 	retargetToScene,
 	retopologizeBuild,
 	svgToParts,
@@ -37,6 +38,20 @@ const CORS_HEADERS = {
 };
 
 const MCP_TOOLS = [
+	{
+		name: 'quick_create',
+		description:
+			'One-shot deterministic Prompt-to-3D scene scaffold ($0 API cost): turns a natural-language prompt into a validated clayform/1 scene with physical PBR, weathering, fur/cloth & studio lighting.',
+		inputSchema: {
+			type: 'object',
+			required: ['prompt'],
+			properties: {
+				prompt: { type: 'string' },
+				name: { type: 'string' },
+				resolution: { type: 'number' }
+			}
+		}
+	},
 	{
 		name: 'list_templates',
 		description: 'List all 47 verified Clayform 3D starter templates with tags and descriptions.',
@@ -316,6 +331,20 @@ function executeAction(name: string, args: Record<string, any> = {}): Record<str
 				mappedBones: retargeted.mappedBones,
 				trackCount: retargeted.clip.tracks?.length ?? 0,
 				scene: retargeted.scene
+			};
+		}
+		case 'quick_create': {
+			const prompt = typeof args.prompt === 'string' ? args.prompt.trim() : '';
+			if (!prompt) throw new Error('prompt is required');
+			const created = quickCreate(prompt, {
+				name: typeof args.name === 'string' ? args.name : undefined,
+				resolution: typeof args.resolution === 'number' ? Math.max(24, Math.min(96, args.resolution)) : 48
+			});
+			return {
+				summary: created.summary,
+				base: created.base,
+				applied: created.applied,
+				scene: created.scene
 			};
 		}
 		default:

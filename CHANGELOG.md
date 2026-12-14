@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.19.0 — 2026-12-14
+
+Zero-friction adoption, instant deterministic Prompt-to-3D (`quick_create`), multi-IDE MCP onboarding, and MCP Registry discovery:
+
+- **One-Shot Deterministic Prompt-to-3D (`quickCreate`, `quick_create` MCP tool, `clayform create`, `clayform demo`)**: converts natural-language descriptions (e.g. `"weathered cyberpunk robot with glass visor and chamfer"`, `"cobalt glass potion bottle with studio lighting"`, `"forest biome tile"`, `"gold lightning 3D SaaS icon"`) into validated `clayform/1` scenes with physical PBR, SDF curvature weathering, fur cards, colliding cloth capes, and punctual studio lighting — 100% locally on CPU at `$0` API cost (now 30 MCP tools).
+- **Multi-IDE Zero-Friction Setup (`init-agent`)**: generates `.cursor/mcp.json`, `.cursor/rules/clayform.mdc`, `.vscode/mcp.json`, `.mcp.json`, `.claude/skills/clayform/SKILL.md`, `.windsurf/rules/clayform.md`, and `CLAYFORM-AGENTS.md` in one command.
+- **MCP Registry & Directory Manifests**: adds official `server.json` (Model Context Protocol Registry schema) and `smithery.yaml` for one-click discovery across MCP directories.
+- **Website & Browser Studio (`/`, `/play`)**: adds multi-IDE copy-paste MCP setup tabs (`Claude Code`, `Cursor`, `VS Code`, `Windsurf`, `CLI`), copyable starter prompts with one-click `/play?prompt=...` launchers, a live Prompt-to-3D Quick Create bar inside `/play`, and real v0.19 beauty renders (`docs/showcase-realism.png` + refreshed `og-card.png`).
+
 ## 0.18.0 — 2026-12-08
 
 Full 10-pillar Blender production parity, hyper-realistic physical glTF PBR, quad retopology & High-to-Low normal baking, Conformal LSCM UVs & PNG decals, external `.bvh` / Mixamo `.glb` animation retargeting, hair/fur cards, SDF collision cloth, punctual lights & cameras, and optional `@s1444/clayform/studio` GPU rendering tier:

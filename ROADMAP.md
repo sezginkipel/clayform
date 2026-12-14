@@ -1,84 +1,22 @@
 # Roadmap
 
-Clayform is built around one idea: the agent edits meaning, and Clayform turns it into geometry
-it can see and measure. Each milestone either widens what agents can make or proves that what
-they make is good. The order is the priority. There are no dates, because the work moves as fast
-as it can be verified, not on a calendar.
+Clayform is built around one idea: agents and developers edit semantic meaning, and Clayform turns it into verifiable, game-ready and web-ready 3D geometry they can inspect, measure, retopologize, and animate — zero-GPU at the core, with an optional GPU physical studio tier when you want WebGL2/WebGPU refraction and soft shadows.
 
-Progress is tracked in [GitHub milestones](https://github.com/sezginkipel/clayform/milestones).
+Progress is tracked in [GitHub milestones](https://github.com/sezginkipel/clayform/milestones) and [CHANGELOG.md](./CHANGELOG.md).
 
-## ✅ v0.1 — The workshop (released 2026-09-28)
+## Completed Releases
 
-- Semantic scene document: attach by side, embed, mirror, carve, intersect, blend, patterns, detail
-- SDF meshing with surface nets and anchored sculpts
-- Software renderer with named views and a parts view with legend
-- Critics: floating/split, buried, too small/thin, symmetry, tipping, budget, fused limbs
-- Automatic rig, 12 clip types, keyframe tracks, motion checks
-- 10 effect presets baked to flipbooks
-- glTF export with skin and animations, triangle budgets; validated with the Khronos validator
-- MCP server (13 tools), CLI, three.js viewer, 19 templates, 34 tests
+- **✅ v0.1 – v0.9 (Core Workshop, Critics, Rigging, Format Freeze & Hosted HTTP MCP):** Semantic `clayform/1` scene document, SDF + dual contouring sharp edges, software renderer, geometric/motion/readability critics, automatic skeleton & intent clips (`walk`, `run`, `attack`, `jump`, `sit`, `turn`, `die`), VFX flipbooks, reference IoU matching, LODs & engine collision hulls, texture atlas baking, `clayform serve` sandboxed HTTP MCP, and live documentation site at [clayform.sadelabs.site](https://clayform.sadelabs.site).
+- **✅ v0.10 – v0.15 (Budgets, Shapes, Humanoid Rig, Beauty, Self-Healing & Hybrid AI Bridge):** Joint-error triangle budgets, lathe/extrude/text/terrain/sheet/repeat/scatter shapes, `humanoid`/`mixamo`/`unreal` skeletons, `expressions` morph targets, `cloth` waves, shadow-mapped `beauty` renders & APNG turntables, gravity `settle`, self-healing `auto_fix`, `SOCKET_*` equipment sockets, `sync_engine`, `create_asset_pack`, and zero-cost local / BYOK `generate_part`.
+- **✅ v0.16 – v0.17 (Browser SDK, Web Heroes, Playable Engine Prefabs & Macros):** Zero-`node:*` `@s1444/clayform/browser`, 2D SVG → 3D with automatic hole carving, interactive Svelte 5 / Threlte / React / React Three Fiber / HTML `export_web`, playable Godot 4 (`.tscn` + `.gd`) & Unity (`Controller.cs`) `export_prefab`, 8-direction 2.5D sprite sheets + normal maps, 3D Voronoi fracture, static mesh `rig_imported_mesh`, 7 parametric macros (`building`, `vehicle`, `foliage`, `weapon`, `modular_wall`, `biome_tile`, `ui_3d_icon`), and live `/play` browser 3D studio.
+- **✅ v0.18 (10/10 Blender Production Parity & Optional GPU Studio):** Quad-dominant retopology (`exportQuadObj`) + High-to-Low normal/AO/ORM baking (`retopo_scene`), Conformal LSCM seam UVs + PNG decals, Khronos physical glTF 2.0 PBR (`KHR_materials_transmission`, `ior`, `volume`, `clearcoat`, `sheen`, `iridescence`) + 7 physical presets, smooth heat-diffusion skinning + pole-target & 3D FABRIK IK, `.bvh` MoCap & Mixamo `.glb` retargeting (`retarget_animation`), 45° CAD chamfers + `panel_line`, 3D Catmull-Rom curve arrays + SDF shrinkwrap, analytic SDF curvature edge-wear/cavity/moss weathering, `KHR_lights_punctual` + glTF cameras + instanced multi-node layout GLBs, 3D fur cards + SDF body-collision cloth, and optional `@s1444/clayform/studio`.
+- **✅ v0.19 (Zero-Friction Onboarding, Prompt-to-3D & MCP Registry):** Deterministic zero-cost `quick_create` MCP tool & `clayform create` / `clayform demo` CLI, multi-IDE `init-agent` (Cursor, Claude Code, VS Code Copilot, Windsurf), official MCP Registry `server.json` & `smithery.yaml`, live Prompt-to-3D bar in `/play`, and multi-IDE quickstart on the website.
 
-## ✅ v0.2 — Imported meshes and motion checks (released 2026-09-28)
+## Next Toward v1.0
 
-- Imported GLB/OBJ meshes as parts: they blend, carve, anchor and mirror like any part
-- A motion critic for parts passing through each other during a clip
-- `clayform view --watch`: live reload while an agent edits
-- Full docs, a generated scene reference and JSON Schema, and docs examples run as tests
+- **Published multi-model benchmark suite:** Automated `clayform eval` scorecards comparing agent pass-rates, token cost, and critic error rates across open and frontier LLMs.
+- **Community template & macro packs:** Curated sci-fi, fantasy, architectural, and UI 3D icon packs contributed via PRs and showcased at [clayform.sadelabs.site/showcase](https://clayform.sadelabs.site/showcase).
+- **In-engine verified Godot 4.4 / Unity 6 / Unreal 5.5 sample repos:** One-click starter repositories demonstrating live `clayform sync --watch`, prefab controllers, and socket weapon swapping.
+- **MCP Registry & directory distribution:** Official listing across the Model Context Protocol Registry, Smithery, Glama, and awesome-mcp directories.
 
-## ✅ v0.3 — Crisp and measurable (released 2026-09-28)
-
-- Sharp edges with dual contouring and split normals for hard-surface models
-- `measure`: surface distances and overlap depth, sizes, ratios, the part at a pixel
-- Before/after renders of the last edit
-
-## v0.4 — Match a reference
-
-- ✅ **Silhouette fit per view** (0.4.0): IoU against a reference image, with an overlay of what is missing and what is extra
-- ✅ **Where and how it differs** (0.4.0): band-by-band width comparison turned into sentences that name the part
-- **Image/text → 3D hand-off** (opt-in): generate an organic base and import it as a mesh part. Needs a provider and a key, so it is not started
-
-## ✅ v0.5 — Readable in a game (released 2026-09-28)
-
-Models that read well at the size a player sees them.
-
-- Neighbouring parts whose colors blend together (contrast and hue difference after shading)
-- Details too small for the game camera (render at the target on-screen height)
-- Silhouettes that look the same from every side
-
-## ✅ v0.6 — Asset packs for engines (released 2026-09-28)
-
-A consistent set of assets that imports into Godot, Unity or Unreal without hand fixes.
-
-- Style sheets shared across a pack (palette, bevel, scale reference), with critics for drift
-- Multi-object scenes and layouts, a searchable part library, more templates
-- LOD chains and collision hulls named for each engine (tested import guides moved to v1.0)
-- Faster rebuilds (worker threads, incremental builds)
-
-## ✅ v0.7 — Textures (released 2026-09-29)
-
-- UV unwrapping and baked textures, a shared atlas, toon and flat-shaded export options
-
-## ✅ v0.8 — Motion that holds up (released 2026-09-29)
-
-- Two-bone IK and foot planting, clip blending, secondary motion, more clip types
-
-## v0.9 — Proven
-
-- The bench against Blender MCP, run and published
-- An unattended agent eval (`clayform eval`) that runs the bench prompts with a real model and catches regressions in CI
-
-## v1.0 — Stable
-
-- ✅ The `clayform/1` scene format frozen, with migrations for anything after it (0.9.0)
-- Published bench results, re-run every release
-- An npm release and a documentation site (npm is published; the site is built in `site/`, not deployed yet)
-- ✅ A remote MCP server (HTTP) for hosted use (0.9.0)
-- Import guides for Godot, Unity and Unreal, each tested in the engine
-
-## Not planned
-
-- A general-purpose modeling UI (Blender exists and is excellent)
-- Photoreal materials and film-quality rendering
-- Features that only look good in a demo and cannot be measured by a critic or the bench
-
-Ideas and requests: [open an issue](https://github.com/sezginkipel/clayform/issues).
+Ideas, showcase submissions, and requests: [open an issue](https://github.com/sezginkipel/clayform/issues).

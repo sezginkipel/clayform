@@ -1,0 +1,17 @@
+# Smithery & MCP directory configuration: https://smithery.ai/docs/config
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties:
+      workspace:
+        type: string
+        description: Optional directory path where Clayform saves scenes and exported assets.
+  commandFunction: |-
+    (config) => ({
+      command: 'npx',
+      args: config.workspace
+        ? ['-y', '@s1444/clayform', 'mcp', '--workspace', config.workspace]
+        : ['-y', '@s1444/clayform', 'mcp']
+    })
+  exampleConfig: {}

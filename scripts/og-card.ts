@@ -40,18 +40,18 @@ fillRect(56, 54, 2, 480, [201, 208, 215]);
 fillRect(474, 54, 2, 480, [201, 208, 215]);
 
 // Brand badge
-fillRect(88, 92, 204, 28, [28, 63, 148]);
-drawText(buf, W, H, 100, 99, 'OPEN SOURCE MCP', [255, 255, 255], 2);
+fillRect(88, 92, 240, 28, [28, 63, 148]);
+drawText(buf, W, H, 100, 99, 'OPEN SOURCE 3D MCP', [255, 255, 255], 2);
 
 // Title & Copy
 drawText(buf, W, H, 88, 152, 'CLAYFORM', [17, 20, 24], 7);
 drawText(buf, W, H, 88, 226, '3D WORKSHOP FOR', [28, 63, 148], 3);
-drawText(buf, W, H, 88, 258, 'AI AGENTS', [28, 63, 148], 3);
+drawText(buf, W, H, 88, 258, 'AI AGENTS + DEVS', [28, 63, 148], 3);
 
-drawText(buf, W, H, 88, 316, 'MODEL, SCULPT, RIG', [59, 66, 74], 2);
-drawText(buf, W, H, 88, 340, 'AND ANIMATE IN 3D.', [59, 66, 74], 2);
-drawText(buf, W, H, 88, 364, 'EXPORT GAME-READY GLTF.', [59, 66, 74], 2);
-drawText(buf, W, H, 88, 388, 'NO BLENDER. NO GPU.', [59, 66, 74], 2);
+drawText(buf, W, H, 88, 316, 'PHYSICAL PBR + RETOPO', [59, 66, 74], 2);
+drawText(buf, W, H, 88, 340, 'BVH/MIXAMO RETARGETING', [59, 66, 74], 2);
+drawText(buf, W, H, 88, 364, 'GODOT, UNITY + WEB 3D', [59, 66, 74], 2);
+drawText(buf, W, H, 88, 388, 'NO BLENDER. ZERO-GPU CORE.', [59, 66, 74], 2);
 
 // Install box
 fillRect(88, 436, 356, 62, [237, 241, 250]);
@@ -86,7 +86,7 @@ picks.forEach((id, i) => {
 
 // Bottom bar below the 3x2 grid
 fillRect(startX, startY + 2 * (T + gap) + 4, 3 * T + 2 * gap, 32, [232, 243, 236]);
-drawText(buf, W, H, startX + 18, startY + 2 * (T + gap) + 13, '47 TEMPLATES . CRITICS . GODOT / UNITY / UNREAL', [23, 83, 47], 2);
+drawText(buf, W, H, startX + 18, startY + 2 * (T + gap) + 13, '30 MCP TOOLS . 47 TEMPLATES . BROWSER STUDIO', [23, 83, 47], 2);
 
 const out = 'site/static/og-card.png';
 mkdirSync(dirname(out), { recursive: true });

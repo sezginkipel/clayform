@@ -43,6 +43,7 @@ import { generate3DMesh } from '../geometry/provider.js';
 import { syncToEngineProject, type TargetEngine } from '../export/engine-sync.js';
 import { buildAssetPack, type AssetPackSpec } from '../pack.js';
 import { MACROS } from '../macros.js';
+import { quickCreate } from '../quick.js';
 import { exportWebComponent, type WebExportFormat, type WebInteractionPreset } from '../export/web.js';
 import { exportPrefab, type PrefabEngine, type PrefabKind } from '../export/prefab.js';
 import { bakeSpriteSheet, type SpriteDirections } from '../export/spritesheet.js';
@@ -934,6 +935,22 @@ export class Tools {
 					text(
 						`retargeted animation → clip "${retargeted.clip.id}" (${(retargeted.clip.duration ?? sourceAnim.duration).toFixed(2)}s @ ${retargeted.clip.fps ?? sourceAnim.fps} fps, strideScale: ${retargeted.strideScale})\nmapped bones (${Object.keys(retargeted.mappedBones).length}): ${pairs || 'none'}`
 					)
+				]
+			};
+		});
+	}
+
+	quickCreateScene(args: { prompt: string; name?: string; resolution?: number }): Promise<Result> {
+		return wrap(async () => {
+			const created = quickCreate(args.prompt, { name: args.name, resolution: args.resolution });
+			const { id, scene } = this.ws.import(created.scene, args.name ?? created.scene.name);
+			const b = await this.ws.buildAsync(id);
+			const rep = critique(b);
+			const sheet = renderSheet(b, { views: ['front', 'three_quarter'], size: 320 });
+			return {
+				content: [
+					png(sheet.png),
+					text(`${created.summary}\nscene id: "${id}"\n\n${describe(scene)}\n\n${formatReport(rep)}`)
 				]
 			};
 		});

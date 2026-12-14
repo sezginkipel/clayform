@@ -42,6 +42,7 @@ export { exportPrefab, type PrefabEngine, type PrefabKind, type PrefabExportOpti
 export { bakeSpriteSheet, type SpriteSheetOptions, type SpriteSheetResult, type SpriteDirections, type SpriteFrameMeta } from './export/spritesheet.js';
 export { damagedScene, fractureBuild, generateDamageStates, type DamageOptions, type DamageStatesResult } from './fracture.js';
 export { rigImportedMesh, type AutoRigOptions, type AutoRigArchetype } from './anim/autorig-mesh.js';
+export { quickCreate, type QuickCreateOptions, type QuickCreateResult } from './quick.js';
 export { generateAgentConfigs, type AgentTarget, type ProjectStack, type AgentConfigFile } from './init-agent.js';
 export { VERSION } from './version.js';
 

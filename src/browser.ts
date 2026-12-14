@@ -40,5 +40,6 @@ export { fitReference, fitMultiView, silhouettePng, type MultiViewFit } from './
 export { measureBetween, measurePart, measureRatio, partAtPixel } from './measure.js';
 export { TEMPLATES, getTemplate, type Template } from './templates/index.js';
 export { LIBRARY, expandLibraryPart } from './library/parts.js';
+export { quickCreate, type QuickCreateOptions, type QuickCreateResult } from './quick.js';
 export { generateAgentConfigs, type AgentTarget, type ProjectStack, type AgentConfigFile } from './init-agent.js';
 export { VERSION } from './version.js';

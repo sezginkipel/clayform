@@ -414,6 +414,17 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 		}
 	}, (a) => t.retargetAnimation(a));
 
+	server.registerTool('quick_create', {
+		title: 'One-shot deterministic prompt-to-3D scene scaffold',
+		description:
+			'Create a complete, critic-clean clayform/1 scene from a single natural-language description (e.g. "weathered cyberpunk knight with glass visor and cape", "crystal potion bottle with studio lighting", "volcanic biome tile", "gold lightning 3D SaaS icon"). Runs 100% locally with zero API fees, saves the scene in the workspace, and renders an immediate multi-view preview.',
+		inputSchema: {
+			prompt: z.string().min(2).describe('natural-language description of the 3D asset, materials, weathering, fur/cloth, and lighting'),
+			name: z.string().optional().describe('optional scene id/name override'),
+			resolution: z.number().int().min(24).max(160).optional().describe('optional SDF grid resolution')
+		}
+	}, (a) => t.quickCreateScene(a));
+
 	return { server, tools: t };
 }
 

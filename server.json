@@ -1,0 +1,31 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "name": "io.github.sezginkipel/clayform",
+  "title": "Clayform — Agent-Native 3D Workshop & MCP Server",
+  "description": "Zero-GPU headless 3D modeling, physical glTF 2.0 PBR (glass, clearcoat, weathering), quad retopo, BVH/Mixamo retargeting, Godot/Unity prefabs & React/Svelte 3D export. No Blender required.",
+  "version": "0.19.0",
+  "websiteUrl": "https://clayform.sadelabs.site",
+  "repository": {
+    "url": "https://github.com/sezginkipel/clayform",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "registryBaseUrl": "https://registry.npmjs.org",
+      "identifier": "@s1444/clayform",
+      "version": "0.19.0",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Start the Clayform stdio MCP server"
+        }
+      ]
+    }
+  ]
+}

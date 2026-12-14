@@ -25,9 +25,11 @@ Clayform is an open-source (Apache-2.0) Node.js library, CLI, and Model Context 
 
 ## Quick Facts & Install
 
-- **Install MCP Server**: \`${INSTALL}\`
-- **One-Command Agent Rules (Cursor / Claude / AGENTS.md)**: \`npx -y @s1444/clayform init-agent --stack godot|unity|sveltekit|nextjs\`
-- **Browser & Edge SDK (Zero-GPU)**: \`import { buildScene, exportGlb, bakeHighToLow, parseBvh, retargetToScene, svgToParts, exportWebComponent, exportPrefab } from '@s1444/clayform/browser'\`
+- **Install MCP Server (30 Tools)**: \`${INSTALL}\`
+- **One-Shot Prompt-to-3D CLI (Zero API Cost)**: \`npx -y @s1444/clayform create "weathered cyberpunk robot with glass visor and chamfer" -o mech.glb\`
+- **10-Second Showcase Demo**: \`npx -y @s1444/clayform demo\`
+- **One-Command Agent Rules (Cursor / Claude / VS Code / Windsurf)**: \`npx -y @s1444/clayform init-agent --stack godot|unity|sveltekit|nextjs\`
+- **Browser & Edge SDK (Zero-GPU)**: \`import { quickCreate, buildScene, exportGlb, bakeHighToLow, parseBvh, retargetToScene, svgToParts, exportWebComponent, exportPrefab } from '@s1444/clayform/browser'\`
 - **Optional GPU Physical Studio SDK**: \`import { upgradeToHyperRealMaterials, applyStudioLighting, configureHyperRealRenderer } from '@s1444/clayform/studio'\`
 - **Quad Retopo & High-to-Low Normal Bake**: \`npx -y @s1444/clayform retopo knight -o knight_low.glb --res 36 --high 112 --texture 1024\`
 - **BVH MoCap & Mixamo GLB Animation Retargeting**: \`npx -y @s1444/clayform retarget knight dance.bvh -o knight_dance.glb --clip-id dance\`

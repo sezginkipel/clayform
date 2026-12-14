@@ -20,6 +20,7 @@
 		fractureBuild,
 		parseBvh,
 		parseScene,
+		quickCreate,
 		retargetToScene,
 		retopologizeBuild,
 		type Build,
@@ -41,6 +42,7 @@
 	let { data } = $props();
 
 	let selectedTemplateId = $state('knight');
+	let quickPrompt = $state('weathered cyberpunk robot with glass visor and chamfer');
 	let sceneJson = $state('');
 	let parseError = $state('');
 	let statusNotice = $state('');
@@ -315,6 +317,20 @@ Frame Time: 0.15
 			return;
 		}
 		pushEdit(applied.scene, `Applied ${fixes.length} automatic critic fix(es)`);
+	}
+
+	function runQuickPrompt(text?: string) {
+		const p = (text ?? quickPrompt).trim();
+		if (!p) return;
+		try {
+			const created = quickCreate(p, { resolution: 52 });
+			fracturedPreview = false;
+			hyperRealStudio = true;
+			activeClip = created.scene.clips?.[0]?.id ?? '';
+			pushEdit(created.scene, created.summary);
+		} catch (err) {
+			parseError = err instanceof Error ? err.message : String(err);
+		}
 	}
 
 	function applyPreset(kind: 'goblin' | 'sockets' | 'cyberpunk' | 'actions') {
@@ -1098,9 +1114,11 @@ Frame Time: 0.15
 
 		viewerApi = { loadBuild, setOptions };
 
-		// Initialize scene from URL hash (#s=...) or template query (?template=...)
+		// Initialize scene from URL hash (#s=...), ?prompt=..., or ?template=...
 		const hash = window.location.hash;
-		const queryTpl = new URLSearchParams(window.location.search).get('template');
+		const params = new URLSearchParams(window.location.search);
+		const queryPrompt = params.get('prompt');
+		const queryTpl = params.get('template');
 		if (hash.startsWith('#s=')) {
 			try {
 				const decoded = decodeURIComponent(atob(hash.slice(3)));
@@ -1111,6 +1129,9 @@ Frame Time: 0.15
 			} catch {
 				selectTemplate('knight');
 			}
+		} else if (queryPrompt) {
+			quickPrompt = queryPrompt;
+			runQuickPrompt(queryPrompt);
 		} else if (queryTpl) {
 			selectTemplate(data.templates.some((t) => t.id === queryTpl) ? queryTpl : 'knight');
 		} else if (hash.startsWith('#template=')) {
@@ -1271,6 +1292,23 @@ Frame Time: 0.15
 			</button>
 		</div>
 	</header>
+
+	<form
+		class="quick-bar"
+		onsubmit={(e) => {
+			e.preventDefault();
+			runQuickPrompt();
+		}}
+	>
+		<label class="quick-label" for="quick-prompt-input">Prompt → 3D (Zero API Cost)</label>
+		<input
+			id="quick-prompt-input"
+			type="text"
+			bind:value={quickPrompt}
+			placeholder='Try: "cobalt glass potion bottle", "weathered cyberpunk robot", "royal knight with velvet cape and fur", "gold lightning 3D SaaS icon"'
+		/>
+		<button type="submit" class="btn primary" data-agent-action="quick-create">Generate 3D</button>
+	</form>
 
 	{#if statusNotice}
 		<div class="notice" role="status" aria-live="polite">{statusNotice}</div>
@@ -2040,6 +2078,38 @@ Frame Time: 0.15
 	.issue.error {
 		background: #fee2e2;
 		color: #991b1b;
+	}
+	.quick-bar {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 10px 12px;
+		margin-bottom: var(--s4);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		background: var(--paper);
+		flex-wrap: wrap;
+	}
+	.quick-label {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--ink);
+		white-space: nowrap;
+	}
+	.quick-bar input {
+		flex: 1;
+		min-width: 220px;
+		font: inherit;
+		font-size: 14px;
+		padding: 8px 10px;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		background: #fff;
+		color: var(--ink);
+	}
+	.quick-bar input:focus {
+		outline: 2px solid var(--blue);
+		outline-offset: -1px;
 	}
 	@media (max-width: 960px) {
 		.workspace {

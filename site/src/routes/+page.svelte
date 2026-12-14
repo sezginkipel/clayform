@@ -2,11 +2,65 @@
 	import { DEFAULT_DESCRIPTION, INSTALL, NPM, REPO, SITE_NAME, SITE_URL, VERSION } from '$lib/meta';
 
 	let { data } = $props();
+	type ClientTab = 'claude' | 'cursor' | 'vscode' | 'windsurf' | 'cli';
+	let activeClient = $state<ClientTab>('claude');
 	let copied = $state(false);
+	let copiedPromptIdx = $state<number | null>(null);
+
+	const CLIENT_SNIPPETS: Record<ClientTab, { label: string; cmd: string; hint: string }> = {
+		claude: {
+			label: 'Claude Code',
+			cmd: INSTALL,
+			hint: 'Adds all 30 Clayform MCP tools directly to Claude Code.'
+		},
+		cursor: {
+			label: 'Cursor',
+			cmd: 'npx -y @s1444/clayform init-agent --target cursor',
+			hint: 'Writes .cursor/mcp.json + .cursor/rules/clayform.mdc automatically.'
+		},
+		vscode: {
+			label: 'VS Code',
+			cmd: 'npx -y @s1444/clayform init-agent --target vscode',
+			hint: 'Writes .vscode/mcp.json for GitHub Copilot Agent Mode.'
+		},
+		windsurf: {
+			label: 'Windsurf',
+			cmd: 'npx -y @s1444/clayform init-agent --target windsurf',
+			hint: 'Writes .windsurf/rules/clayform.md and MCP config.'
+		},
+		cli: {
+			label: '10s CLI Demo',
+			cmd: 'npx -y @s1444/clayform create "weathered cyberpunk robot with glass visor and chamfer" -o mech.glb',
+			hint: 'Zero setup — builds a Khronos-valid GLB on CPU in seconds.'
+		}
+	};
+
+	const STARTER_PROMPTS = [
+		{
+			title: 'Weathered Cyberpunk Mech',
+			tag: 'Hard-Surface + Edge-Wear',
+			prompt: 'weathered cyberpunk robot with glass visor and chamfer'
+		},
+		{
+			title: 'Refractive Glass Potion',
+			tag: 'IOR 1.52 + Clearcoat',
+			prompt: 'cobalt glass potion bottle with studio lighting'
+		},
+		{
+			title: 'Royal Knight + Fur & Cape',
+			tag: '3D Fur + Collision Cloth',
+			prompt: 'royal knight with velvet cape and fur'
+		},
+		{
+			title: 'Forest Biome Tile',
+			tag: 'Parametric Macro',
+			prompt: 'forest biome tile with studio lighting'
+		}
+	];
 
 	async function copy() {
 		try {
-			await navigator.clipboard.writeText(INSTALL);
+			await navigator.clipboard.writeText(CLIENT_SNIPPETS[activeClient].cmd);
 			copied = true;
 			setTimeout(() => (copied = false), 1800);
 		} catch {
@@ -14,7 +68,17 @@
 		}
 	}
 
-	const pageTitle = 'Clayform — a 3D workshop for AI agents';
+	async function copyPrompt(idx: number, text: string) {
+		try {
+			await navigator.clipboard.writeText(`Use Clayform quick_create to build: "${text}", then render a beauty preview and export a GLB.`);
+			copiedPromptIdx = idx;
+			setTimeout(() => (copiedPromptIdx = null), 1800);
+		} catch {
+			copiedPromptIdx = null;
+		}
+	}
+
+	const pageTitle = 'Clayform — Headless 3D Workshop & MCP Server for AI Agents, Games & Web';
 	const jsonLd = JSON.stringify({
 		'@context': 'https://schema.org',
 		'@graph': [
@@ -46,6 +110,7 @@
 					priceCurrency: 'USD'
 				},
 				featureList: [
+					'One-shot deterministic Prompt-to-3D (quick_create MCP tool & clayform create CLI) at $0 API cost',
 					'Hyper-realistic glTF 2.0 PBR: refractive glass transmission, IOR, volume absorption, clearcoat, sheen, iridescence & SDF curvature weathering',
 					'Clean quad-dominant retopology (exportQuadObj), Conformal LSCM UV unwrapping, PNG decals & High-to-Low normal/ORM baking',
 					'Smooth heat-diffusion multi-bone skinning, pole-target & 3D FABRIK IK, external .bvh MoCap & Mixamo .glb animation retargeting',
@@ -86,24 +151,72 @@
 
 <main id="main">
 	<section class="lead">
-		<p class="eyebrow">Open source · Zero-GPU Core + Optional Physical GPU Studio · Node, Browser &amp; MCP · Apache-2.0</p>
-		<h1>Hyper-realistic 3D modeling, retopology and animation — built for AI agents, games and the web.</h1>
+		<p class="eyebrow">Open source · v{VERSION} · 30 MCP Tools · Zero-GPU Core + Optional Physical GPU Studio · Apache-2.0</p>
+		<h1>Headless 3D modeling, retopology and animation — built for AI agents, games and the web.</h1>
 		<p class="sub">
-			Author semantic 3D scenes with refractive glass, clearcoat, SDF curvature weathering, fur cards, collision cloth, and CAD chamfers.
-			Quad-retopologize and bake High-to-Low normal maps, retarget <code>.bvh</code> &amp; Mixamo <code>.glb</code> animations, and export
+			No Blender, no GPU server, no API fees. Author semantic 3D scenes with refractive glass, clearcoat, SDF curvature weathering, fur cards,
+			and collision cloth. Quad-retopologize and bake normal maps, retarget <code>.bvh</code> &amp; Mixamo <code>.glb</code> animations, and export
 			Khronos-valid glTF, playable Godot/Unity prefabs, or Svelte, Threlte, React &amp; R3F components.
 		</p>
-		<div class="install">
-			<code aria-label="Install command">{INSTALL}</code>
-			<button type="button" data-agent-action="copy-install" onclick={copy}>{copied ? 'Copied' : 'Copy the command'}</button>
+
+		<div class="client-tabs" role="tablist" aria-label="Install method">
+			{#each (Object.keys(CLIENT_SNIPPETS) as ClientTab[]) as key (key)}
+				<button
+					type="button"
+					role="tab"
+					aria-selected={activeClient === key}
+					class:active={activeClient === key}
+					onclick={() => {
+						activeClient = key;
+						copied = false;
+					}}
+				>
+					{CLIENT_SNIPPETS[key].label}
+				</button>
+			{/each}
 		</div>
-		<p class="then">
-			Then ask for something: <em>"Build a weathered mech with panel lines and glass cockpit, retarget dance.bvh, and bake a low-poly quad GLB."</em>
-			<a href="/play" data-agent-action="open-playground">Open Hyper-Real 3D Studio →</a>
-			<a href="/docs/realism">Hyper-Realism Guide</a>
-			<a href="/benchmark">10/10 Blender Parity</a>
-		</p>
+		<div class="install">
+			<code aria-label="Install command">{CLIENT_SNIPPETS[activeClient].cmd}</code>
+			<button type="button" data-agent-action="copy-install" onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+		</div>
+		<p class="install-hint">{CLIENT_SNIPPETS[activeClient].hint}</p>
+
+		<div class="cta-row">
+			<a class="cta-primary" href="/play" data-agent-action="open-playground">Try Live 3D Studio (No Install) →</a>
+			<a class="cta-secondary" href="/docs/realism">Physical PBR &amp; Retopo Guide</a>
+			<a class="cta-secondary" href="/benchmark">10/10 Blender Parity</a>
+		</div>
 	</section>
+
+	{#if data.shots.realism}
+		<section class="realism-strip" aria-labelledby="realism-title">
+			<div class="strip-head">
+				<h2 id="realism-title">One-shot Prompt-to-3D + Physical PBR</h2>
+				<a href="/play">Generate your own in /play →</a>
+			</div>
+			<img
+				src={data.shots.realism}
+				alt="Four real Clayform beauty renders: cobalt glass potion with IOR and clearcoat, weathered cyberpunk robot with CAD chamfer, royal knight with 3D fur cards and velvet cape, and forest biome tile macro"
+				width="1368"
+				height="404"
+			/>
+			<div class="prompt-grid">
+				{#each STARTER_PROMPTS as item, idx (item.title)}
+					<article class="prompt-card">
+						<span class="prompt-tag">{item.tag}</span>
+						<h3>{item.title}</h3>
+						<p class="prompt-text">"{item.prompt}"</p>
+						<div class="prompt-actions">
+							<a href={`/play?prompt=${encodeURIComponent(item.prompt)}`} data-agent-action="launch-prompt">Open in 3D →</a>
+							<button type="button" onclick={() => copyPrompt(idx, item.prompt)}>
+								{copiedPromptIdx === idx ? 'Copied MCP prompt' : 'Copy MCP prompt'}
+							</button>
+						</div>
+					</article>
+				{/each}
+			</div>
+		</section>
+	{/if}
 
 	<section class="sheet" aria-labelledby="sheet-title">
 		<h2 id="sheet-title" class="visually-hidden">The templates</h2>
@@ -488,6 +601,161 @@
 	.source {
 		margin-top: var(--s6);
 		color: var(--ink-2);
+	}
+	.client-tabs {
+		margin-top: var(--s6);
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+	}
+	.client-tabs button {
+		font: inherit;
+		font-size: 13px;
+		font-weight: 600;
+		padding: 6px 12px;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		background: var(--paper);
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+	.client-tabs button.active {
+		background: var(--ink);
+		border-color: var(--ink);
+		color: #fff;
+	}
+	.install {
+		margin-top: 8px;
+	}
+	.install-hint {
+		margin: 8px 0 0;
+		font-size: 13px;
+		color: var(--ink-3);
+	}
+	.cta-row {
+		margin-top: var(--s5);
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 10px;
+	}
+	.cta-primary {
+		display: inline-flex;
+		align-items: center;
+		padding: 10px 18px;
+		border-radius: var(--radius);
+		background: var(--blue);
+		color: #fff;
+		font-weight: 600;
+		font-size: 15px;
+		text-decoration: none;
+	}
+	.cta-primary:hover {
+		background: #15317a;
+	}
+	.cta-secondary {
+		display: inline-flex;
+		align-items: center;
+		padding: 9px 14px;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		color: var(--ink);
+		background: #fff;
+		font-size: 14px;
+		font-weight: 500;
+		text-decoration: none;
+	}
+	.cta-secondary:hover {
+		border-color: var(--ink);
+	}
+	.realism-strip {
+		padding: var(--s6) 0 var(--s7);
+		border-top: 1px solid var(--rule);
+	}
+	.strip-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		flex-wrap: wrap;
+		gap: 12px;
+		margin-bottom: var(--s4);
+	}
+	.strip-head h2 {
+		margin: 0;
+		font-size: 24px;
+	}
+	.strip-head a {
+		font-weight: 600;
+		font-size: 14px;
+		color: var(--blue);
+		text-decoration: none;
+	}
+	.realism-strip img {
+		width: 100%;
+		height: auto;
+		display: block;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		background: var(--paper);
+	}
+	.prompt-grid {
+		margin-top: var(--s5);
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+		gap: var(--s4);
+	}
+	.prompt-card {
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		padding: var(--s4);
+		background: #fff;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.prompt-tag {
+		font-size: 12px;
+		font-weight: 600;
+		color: var(--blue);
+	}
+	.prompt-card h3 {
+		margin: 0;
+		font-size: 16px;
+		color: var(--ink);
+	}
+	.prompt-text {
+		margin: 0;
+		font-size: 13px;
+		color: var(--ink-2);
+		line-height: 1.45;
+		flex: 1;
+	}
+	.prompt-actions {
+		margin-top: 8px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+	.prompt-actions a {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--blue);
+		text-decoration: none;
+	}
+	.prompt-actions button {
+		font: inherit;
+		font-size: 12px;
+		padding: 5px 9px;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		background: var(--paper);
+		color: var(--ink);
+		cursor: pointer;
+	}
+	.prompt-actions button:hover {
+		border-color: var(--ink);
 	}
 	@media (max-width: 640px) {
 		main {
