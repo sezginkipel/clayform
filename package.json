@@ -118,7 +118,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@types/node": "^26.6.2",
+    "@types/node": "^26.6.12",
     "gltf-validator": "^2.0.0-dev.3.10",
     "tsx": "^4.20.0",
     "typescript": "^7.0.2",
