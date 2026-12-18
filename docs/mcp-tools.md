@@ -291,4 +291,32 @@ Derives 2..8 critic-verified game or web variants from any workspace scene or bu
 `{ dir? }`.
 Inspects an existing repository (`project.godot`, Unity `Assets/`, Unreal `.uproject`, or `package.json` for SvelteKit, Threlte, Next.js, React Three Fiber, Astro, Three.js) and returns the exact recommended asset output folder, export tool/format, triangle budget, and step-by-step Clayform MCP recipe.
 
+## `eval_geograph`
 
+`{ preset?: "suspension_bridge" | "spiral_staircase" | "overgrown_pillar" | "scifi_corridor" | "castle_rampart" | "cable_rack", graph?, params?, scene_id?, seed? }`.
+Evaluates a declarative Geometry Nodes graph (`clayform-graph/1` — `primitive`, `catenary_cable`, `helical_stairs`, `ivy_growth` space-colonization foliage, `boolean_grid`, `radial_array`, `scatter_on_surface`, `curve_array`) or built-in preset into a workspace `clayform/1` scene and returns a rendered preview.
+
+## `doctor_mesh`
+
+`{ mesh_path, target_triangles?, target_height?, auto_rig?: "none" | "biped" | "quadruped" | "vehicle", lods?, colliders?, print_3mf?, print_stl?, print_scale_mm?, dir? }`.
+Universal External Mesh Doctor & Physical 3D Print pipeline: ingests any `.glb`, `.obj`, or `.stl` (ASCII/binary, including Meshy/Tripo/Rodin/Blender exports), welds open cracks, strips degenerate slivers, reports watertight manifold health, centers X/Z pivot and grounds to `y = 0`, decimates to `target_triangles`, generates `LOD1`/`LOD2` + convex collision hulls, optionally auto-rigs, and exports Khronos `.glb` plus physical 3D-printable `.stl` and zipped ISO `.3mf` files.
+
+## `build_world`
+
+`{ preset?: "fantasy_outpost" | "island_sanctuary", spec?, export_godot?, export_html?, dir? }`.
+Composes a complete playable 3D world (`clayform-world/1`) with multi-octave heightfield terrain, carved roads and rivers, height/slope biome splatting, grounded prop scattering, slope-filtered walkable NavMesh extraction (`<slug>_navmesh.glb`), and A* `SPAWN_player` → `TRIGGER_goal` reachability verification, plus optional Godot 4 `.tscn` (`NavigationRegion3D`) and standalone playable HTML5 world export.
+
+## `mix_animations`
+
+`{ scene, base_clip, overlay_clip, clip_id?, mask_preset?: "upper_body" | "lower_body" | "head_and_arms" | "full", weight?, engine_script?: "godot" | "unity", script_path? }`.
+Non-Linear Animation (NLA) layered clip mixer: blends a base locomotion clip (e.g. `run`) with an upper-body action clip (e.g. `attack`) using bone-group masks, saves the composite clip on the scene, optionally writes a Godot `.gd` or Unity `.cs` state machine script, and returns a 5-frame motion strip.
+
+## `bake_physics`
+
+`{ scene, chunks?, duration?, fps?, impulse?, gravity?, restitution?, seed?, path? }`.
+Zero-GPU rigid-body Voronoi destruction baker: fractures any workspace scene or template into 3D chunks and simulates deterministic radial blast impulse, gravity, ground plane bounce, friction, and angular spin into a Khronos-valid keyframe-animated `.glb` + 5-frame motion preview strip.
+
+## `sketch_to_3d`
+
+`{ png_path, name?, scene_id?, max_parts? }`.
+Zero-cost 2D PNG silhouette / concept sketch → editable `clayform/1` scene decomposer with bilateral symmetry & biped-leg detection and coordinate-descent IoU refinement.

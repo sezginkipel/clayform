@@ -53,6 +53,11 @@ import { exportPrefab, type PrefabEngine, type PrefabKind } from '../export/pref
 import { bakeSpriteSheet, type SpriteDirections } from '../export/spritesheet.js';
 import { generateDamageStates } from '../fracture.js';
 import { rigImportedMesh, type AutoRigArchetype } from '../anim/autorig-mesh.js';
+import { evaluateGeoGraph, GEO_GRAPH_PRESETS, type GeoGraph } from '../geonodes.js';
+import { doctorMesh, export3mf, exportStl } from '../mesh-doctor.js';
+import { buildWorld, WORLD_PRESETS, type WorldSpec } from '../world.js';
+import { bakeRigidBodyDestruction, exportStateMachine, mixLayeredClip } from '../anim/nla-physics.js';
+import { sketchToScene } from '../sketch-to-3d.js';
 
 export type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 export interface Result {
@@ -1104,6 +1109,229 @@ export class Tools {
 							`Recommended tool & format: ${info.recommendedExportTool} → ${info.recommendedFormat}\n` +
 							`Suggested triangle budget: ~${info.triangleBudgetHint} tris\n` +
 							`Workflow:\n${info.agentRecipe.map((r, i) => `${i + 1}. ${r}`).join('\n')}`
+					)
+				]
+			};
+		});
+	}
+
+	evalGeoGraphTool(args: {
+		id: string;
+		preset?: string;
+		graph?: Record<string, unknown>;
+		params?: Record<string, number | string | boolean>;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const graphDoc: GeoGraph = args.preset
+				? GEO_GRAPH_PRESETS[args.preset]
+				: (args.graph as unknown as GeoGraph);
+			if (!graphDoc) {
+				throw new Error(
+					`provide preset (${Object.keys(GEO_GRAPH_PRESETS).join(', ')}) or a clayform-graph/1 graph object`
+				);
+			}
+			const evaluated = evaluateGeoGraph(graphDoc, args.params ?? {});
+			const { id, scene } = this.ws.put(args.id, evaluated.scene);
+			const built = await this.ws.buildAsync(id, 56);
+			const sheet = renderSheet(built, { views: ['three_quarter', 'front'], size: 320 });
+			return {
+				content: [
+					png(sheet.png),
+					text(
+						`evaluated Geometry Nodes graph "${scene.name}" → scene "${id}" (${evaluated.nodeCount} nodes → ${evaluated.generatedParts} parts, ${built.stats.triangles.toLocaleString('en')} tris)\n` +
+							`params: ${JSON.stringify(evaluated.resolvedParams)}\n\n` +
+							formatReport(critique(built))
+					)
+				]
+			};
+		});
+	}
+
+	doctorMeshTool(args: {
+		source: string;
+		out_dir?: string;
+		target_triangles?: number;
+		target_height?: number;
+		engine?: 'godot' | 'unity' | 'unreal' | 'plain';
+		auto_rig?: AutoRigArchetype;
+		print_scale_mm?: number;
+	}): Promise<Result> {
+		return wrap(async () => {
+			let inputBytes: Uint8Array;
+			let stemName = args.source.replace(/\\/g, '/').split('/').pop()?.replace(/\.[^.]+$/, '') || 'asset';
+			let formatHint: 'glb' | 'obj' | 'stl' | undefined;
+
+			const tpl = TEMPLATES.find((t) => t.id === args.source);
+			if (tpl) {
+				const b = await buildSceneAsync(tpl.scene, { resolution: 56 });
+				inputBytes = exportGlb(b).glb;
+				stemName = tpl.id;
+				formatHint = 'glb';
+			} else {
+				try {
+					const wsScene = this.ws.get(args.source);
+					const b = await buildSceneAsync(wsScene, { resolution: 56 });
+					inputBytes = exportGlb(b).glb;
+					stemName = args.source;
+					formatHint = 'glb';
+				} catch {
+					const file = userPath(args.source);
+					inputBytes = new Uint8Array(readFileSync(file));
+					const low = file.toLowerCase();
+					if (low.endsWith('.glb')) formatHint = 'glb';
+					else if (low.endsWith('.obj')) formatHint = 'obj';
+					else if (low.endsWith('.stl')) formatHint = 'stl';
+				}
+			}
+
+			const res = await doctorMesh(inputBytes, {
+				name: stemName,
+				formatHint,
+				targetTriangles: args.target_triangles,
+				targetHeight: args.target_height,
+				engineNaming: args.engine ?? 'godot',
+				autoRig: args.auto_rig,
+				printScaleMm: args.print_scale_mm ?? 100
+			});
+
+			const outDir = args.out_dir ? userPath(args.out_dir) : resolve(`${this.ws.exportsDir()}/${stemName}-doctored`);
+			mkdirSync(outDir, { recursive: true });
+			writeFileSync(resolve(outDir, `${stemName}.glb`), res.glb);
+			writeFileSync(resolve(outDir, `${stemName}.stl`), res.stl);
+			writeFileSync(resolve(outDir, `${stemName}.3mf`), res.threemf);
+
+			const preview = renderSheet(res.build, { views: ['three_quarter', 'front'], size: 300 });
+			return {
+				content: [
+					png(preview.png),
+					text(
+						`${res.summary}\n` +
+							`Before: ${res.before.triangles} tris, watertight=${res.before.watertight}, grounded=${res.before.grounded}, centeredXZ=${res.before.centeredXZ}\n` +
+							`After:  ${res.after.triangles} tris, watertight=${res.after.watertight}, grounded=${res.after.grounded}, centeredXZ=${res.after.centeredXZ}\n` +
+							`Wrote: ${outDir}/${stemName}.glb, ${stemName}.stl, ${stemName}.3mf`
+					)
+				]
+			};
+		});
+	}
+
+	buildWorldTool(args: {
+		preset?: 'fantasy_outpost' | 'island_sanctuary';
+		spec?: Record<string, unknown>;
+		dir?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const worldSpec: WorldSpec = args.spec
+				? (args.spec as unknown as WorldSpec)
+				: (WORLD_PRESETS[args.preset ?? 'fantasy_outpost'] ?? WORLD_PRESETS.fantasy_outpost);
+			const built = buildWorld(worldSpec);
+			const slug = worldSpec.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'world';
+			const outDir = args.dir ? userPath(args.dir) : resolve(`${this.ws.exportsDir()}/${slug}`);
+			mkdirSync(outDir, { recursive: true });
+			writeFileSync(resolve(outDir, `${slug}.glb`), built.glb);
+			writeFileSync(resolve(outDir, `${slug}_navmesh.glb`), built.navmeshGlb);
+			writeFileSync(resolve(outDir, `${slug}.tscn`), built.godotTscn, 'utf8');
+			writeFileSync(resolve(outDir, `${slug}.html`), built.playableHtml, 'utf8');
+
+			return {
+				content: [
+					text(
+						`Built playable 3D world "${worldSpec.name}" → ${outDir}\n` +
+							`• Terrain: ${built.stats.terrainTriangles.toLocaleString('en')} tris + ${built.stats.propInstances} grounded biome props\n` +
+							`• Walkable NavMesh: ${built.navMesh.walkableTriangles.toLocaleString('en')} tris (${Math.round(built.navMesh.coverageRatio * 100)}% walkable)\n` +
+							`• A* Path Verification (SPAWN_player → TRIGGER_goal): ${built.pathCheck.reachable ? `REACHABLE (${built.pathCheck.distanceMeters}m across ${built.pathCheck.waypoints.length} waypoints)` : 'BLOCKED'}\n` +
+							`• Files: ${slug}.glb, ${slug}_navmesh.glb, ${slug}.tscn (Godot 4 NavigationRegion3D), ${slug}.html`
+					)
+				]
+			};
+		});
+	}
+
+	mixAnimationsTool(args: {
+		scene: string;
+		base_clip: string;
+		upper_clip: string;
+		output_id?: string;
+		upper_weight?: number;
+		engine_script?: 'godot' | 'unity';
+	}): Promise<Result> {
+		return wrap(async () => {
+			const baseScene = this.ws.resolveScene(args.scene);
+			const mixed = mixLayeredClip(baseScene, {
+				id: args.output_id,
+				baseClip: args.base_clip,
+				upperClip: args.upper_clip,
+				upperWeight: args.upper_weight
+			});
+			const { id, scene } = this.ws.put(args.scene, mixed.scene);
+			let scriptInfo = '';
+			if (args.engine_script) {
+				const sm = exportStateMachine(scene, args.engine_script);
+				const outPath = resolve(this.ws.exportsDir(), sm.filename);
+				writeFileSync(outPath, sm.code, 'utf8');
+				scriptInfo = `\nwrote ${args.engine_script} state machine: ${outPath}`;
+			}
+			return {
+				content: [
+					text(
+						`mixed NLA layered clip "${mixed.clipId}" (${args.base_clip} lower-body + ${args.upper_clip} upper-body, ${mixed.trackCount} bone tracks) on scene "${id}"${scriptInfo}`
+					)
+				]
+			};
+		});
+	}
+
+	bakePhysicsTool(args: {
+		scene: string;
+		chunks?: number;
+		blast_speed?: number;
+		duration?: number;
+		path?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const sceneDoc = this.ws.resolveScene(args.scene);
+			const built = await buildSceneAsync(sceneDoc, { resolution: 52 });
+			const sim = bakeRigidBodyDestruction(built, {
+				chunks: args.chunks,
+				blastSpeed: args.blast_speed,
+				duration: args.duration
+			});
+			const slug = args.scene.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'prop';
+			const outPath = args.path ? userPath(args.path) : resolve(this.ws.exportsDir(), `${slug}_shatter.glb`);
+			mkdirSync(dirname(outPath), { recursive: true });
+			writeFileSync(outPath, sim.glb);
+			return {
+				content: [
+					text(
+						`baked rigid-body Voronoi destruction (${sim.chunkCount} debris chunks, ${sim.frames} frames / ${sim.duration}s, clip "${sim.clipName}") → ${outPath} (${(sim.glb.byteLength / 1024).toFixed(1)} KB)`
+					)
+				]
+			};
+		});
+	}
+
+	sketchTo3DTool(args: {
+		id: string;
+		image_path: string;
+		mode?: 'auto' | 'stack' | 'lathe' | 'biped';
+		height?: number;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const pngBytes = new Uint8Array(readFileSync(userPath(args.image_path)));
+			const res = sketchToScene(pngBytes, {
+				name: args.id,
+				mode: args.mode ?? 'auto',
+				height: args.height
+			});
+			const { id } = this.ws.put(args.id, res.scene);
+			const built = await this.ws.buildAsync(id, 52);
+			const sheet = renderSheet(built, { views: ['front', 'three_quarter'], size: 300 });
+			return {
+				content: [
+					png(sheet.png),
+					text(
+						`reconstructed "${id}" from 2D sketch (${res.detectedMode} mode, IoU ${res.iou}, symmetry ${res.symmetryScore}, colors ${res.dominantColors.join(', ')})\n\n` +
+							formatReport(critique(built))
 					)
 				]
 			};

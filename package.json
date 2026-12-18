@@ -1,7 +1,7 @@
 {
   "name": "@s1444/clayform",
-  "version": "0.21.0",
-  "description": "The 3D engine & MCP server built for AI coding agents: ship rigged Godot/Unity prefabs, multi-tier variants, 2.5D sprite sheets, and Svelte/Next.js/R3F 3D web heroes without Blender.",
+  "version": "0.22.0",
+  "description": "The 3D engine & MCP server built for AI coding agents: Geometry Nodes, World & NavMesh composer, Mesh Doctor (.glb/.obj/.stl/.3mf), Godot/Unity prefabs, NLA & physics baking, and Svelte/Next.js/R3F 3D web heroes.",
   "license": "Apache-2.0",
   "author": "Sezgin Kipel <sezginkipel@gmail.com>",
   "type": "module",
@@ -39,6 +39,7 @@
   "files": [
     "dist",
     "server.json",
+    "glama.json",
     "README.md",
     "NOTICE",
     "LICENSE"
@@ -60,6 +61,12 @@
     "model-context-protocol",
     "3d",
     "3d-modeling",
+    "geometry-nodes",
+    "navmesh",
+    "mesh-optimizer",
+    "stl",
+    "3mf",
+    "3d-printing",
     "sdf",
     "raytracing",
     "pathtracing",

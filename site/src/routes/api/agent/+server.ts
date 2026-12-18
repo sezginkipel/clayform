@@ -476,13 +476,16 @@ export const GET: RequestHandler = async () => {
 					llms: `${SITE_URL}/llms.txt`,
 					llmsFull: `${SITE_URL}/llms-full.txt`,
 					playground: `${SITE_URL}/play`,
+					tools: `${SITE_URL}/tools`,
+					templates: `${SITE_URL}/templates`,
+					embedScript: `${SITE_URL}/embed.js`,
 					benchmarks: `${SITE_URL}/benchmark`
 				},
 				counts: {
 					templates: TEMPLATES.length,
 					libraryParts: LIBRARY.length,
 					macros: MACROS.length,
-					localMcpTools: 38
+					localMcpTools: 44
 				},
 				tools: MCP_TOOLS
 			},

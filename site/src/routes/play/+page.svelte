@@ -7,22 +7,29 @@
 	import {
 		applyOps,
 		bakeHighToLow,
+		bakeRigidBodyDestruction,
 		bakeSpriteSheet,
 		buildScene,
 		critique,
 		emptyScene,
+		evaluateGeoGraph,
+		export3mf,
 		exportGlb,
 		exportPrefab,
 		exportQuadObj,
+		exportStl,
 		exportWebComponent,
 		extractFixes,
 		extractGlbClips,
 		fractureBuild,
 		generateVariants,
+		GEO_GRAPH_PRESETS,
+		mixLayeredClip,
 		parseBvh,
 		parseScene,
 		quickCreate,
 		renderPathtraced,
+		renderViralShowcase,
 		retargetToScene,
 		retopologizeBuild,
 		type Build,
@@ -63,9 +70,15 @@
 	let liveHeroTilt = $state(false);
 	let hyperRealStudio = $state(true);
 	let studioRig = $state<StudioRigPreset>('product_glass');
+	let embedMode = $state(false);
+	let selectedPartId = $state('');
 
-	type DrawerTab = 'none' | 'variants' | 'web' | 'prefab' | 'retopo' | 'mocap' | 'svg' | 'byok';
+	type DrawerTab = 'none' | 'geonodes' | 'variants' | 'web' | 'prefab' | 'retopo' | 'mocap' | 'svg' | 'byok';
 	let activeDrawer = $state<DrawerTab>('none');
+
+	// Geometry Nodes live parametric state
+	let geoPresetKey = $state('suspension_bridge');
+	let geoParams = $state<Record<string, number | string | boolean>>({});
 
 	// Web Hero Export options
 	let webFormat = $state<WebExportFormat>('svelte');
@@ -855,6 +868,130 @@ Frame Time: 0.15
 		flashStatus(`Generated ${res.variants.length} critic-verified variants (${slug}-variants-sheet.png + variants.json)`);
 	}
 
+	function loadGeoPreset(key: string) {
+		geoPresetKey = key;
+		const preset = GEO_GRAPH_PRESETS[key];
+		if (!preset) return;
+		const defaults: Record<string, number | string | boolean> = {};
+		for (const [k, def] of Object.entries(preset.params)) {
+			defaults[k] = def.default;
+		}
+		geoParams = defaults;
+		const evaluated = evaluateGeoGraph(preset, defaults);
+		fracturedPreview = false;
+		activeClip = '';
+		selectedPartId = '';
+		pushEdit(evaluated.scene, `Evaluated Geometry Nodes preset "${preset.name}" (${evaluated.generatedParts} parts)`);
+	}
+
+	function updateGeoParam(key: string, nextVal: number | string | boolean) {
+		const preset = GEO_GRAPH_PRESETS[geoPresetKey];
+		if (!preset) return;
+		geoParams = { ...geoParams, [key]: nextVal };
+		const evaluated = evaluateGeoGraph(preset, geoParams);
+		sceneJson = JSON.stringify(evaluated.scene, null, 2);
+		compileAndRender(sceneJson);
+	}
+
+	function downloadPhysicsShatter() {
+		if (!currentBuild) return;
+		const sim = bakeRigidBodyDestruction(currentBuild, { chunks: 7, duration: 1.8 });
+		const slug = (currentScene?.name || 'prop').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+		downloadBytes(sim.glb, `${slug}-physics-shatter.glb`, 'model/gltf-binary');
+		flashStatus(`Baked ${sim.chunkCount}-chunk Voronoi rigid-body shatter physics (${sim.frames} frames) → ${slug}-physics-shatter.glb`);
+	}
+
+	function applyNlaRunAttack() {
+		if (!currentScene) return;
+		try {
+			const mixed = mixLayeredClip(currentScene, {
+				baseClip: 'run',
+				upperClip: 'attack',
+				id: 'run_attack_nla'
+			});
+			activeClip = mixed.clipId;
+			pushEdit(mixed.scene, `Layered NLA "${mixed.clipId}" (run legs + attack upper body, ${mixed.trackCount} bone tracks)`);
+		} catch (e) {
+			parseError = e instanceof Error ? e.message : String(e);
+		}
+	}
+
+	function downloadShowcaseCard() {
+		if (!currentBuild) return;
+		const card = renderViralShowcase(currentBuild, { promptLabel: quickPrompt });
+		const slug = (currentScene?.name || 'model').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+		downloadBytes(card.png, `${slug}-clayform-showcase.png`, 'image/png');
+		flashStatus(`Exported 1200×675 4-panel social showcase card (${slug}-clayform-showcase.png)`);
+	}
+
+	function downloadPrintFile(fmt: 'stl' | '3mf') {
+		if (!currentBuild) return;
+		const slug = (currentScene?.name || 'model').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+		if (fmt === 'stl') {
+			const bytes = exportStl(currentBuild, { scaleMm: 100, name: currentScene?.name });
+			downloadBytes(bytes, `${slug}.stl`, 'model/stl');
+			flashStatus(`Exported watertight 3D print ${slug}.stl (100mm scale)`);
+		} else {
+			const bytes = export3mf(currentBuild, { scaleMm: 100, name: currentScene?.name });
+			downloadBytes(bytes, `${slug}.3mf`, 'model/3mf');
+			flashStatus(`Exported Bambu/PrusaSlicer ${slug}.3mf package`);
+		}
+	}
+
+	function manipulateSelectedPart(
+		action:
+			| { kind: 'scale'; factor: number }
+			| { kind: 'rotateY'; delta: number }
+			| { kind: 'nudge'; axis: 0 | 1 | 2; delta: number }
+			| { kind: 'color'; hex: string }
+			| { kind: 'delete' }
+	) {
+		if (!currentScene || !selectedPartId) return;
+		const part = currentScene.parts.find((p) => p.id === selectedPartId);
+		if (!part) return;
+
+		if (action.kind === 'delete') {
+			const applied = applyOps(currentScene, [{ op: 'remove_part', id: selectedPartId }]);
+			if (applied.ok) {
+				const removed = selectedPartId;
+				selectedPartId = '';
+				pushEdit(applied.scene, `Removed part "${removed}"`);
+			}
+			return;
+		}
+
+		const next: Scene = JSON.parse(JSON.stringify(currentScene));
+		const target = next.parts.find((p) => p.id === selectedPartId);
+		if (!target) return;
+
+		if (action.kind === 'scale') {
+			const cur = typeof target.scale === 'number' ? target.scale : Array.isArray(target.scale) ? target.scale[0] : 1;
+			target.scale = Number(Math.max(0.15, Math.min(5, cur * action.factor)).toFixed(3));
+			pushEdit(next, `Scaled "${selectedPartId}" → ${target.scale}×`);
+		} else if (action.kind === 'rotateY') {
+			const r = target.rotation ?? [0, 0, 0];
+			target.rotation = [r[0], Number((r[1] + action.delta).toFixed(1)), r[2]];
+			pushEdit(next, `Rotated "${selectedPartId}" Y → ${target.rotation[1]}°`);
+		} else if (action.kind === 'nudge') {
+			if (target.attach) {
+				const off = target.attach.offset ?? [0, 0];
+				const idx = action.axis === 1 ? 1 : 0;
+				const nextOff: [number, number] = [off[0], off[1]];
+				nextOff[idx] = Number(Math.max(-1.5, Math.min(1.5, nextOff[idx] + action.delta * 2)).toFixed(3));
+				target.attach = { ...target.attach, offset: nextOff };
+			} else {
+				const p = target.position ?? [0, 0, 0];
+				const np: [number, number, number] = [p[0], p[1], p[2]];
+				np[action.axis] = Number((np[action.axis] + action.delta).toFixed(3));
+				target.position = np;
+			}
+			pushEdit(next, `Moved "${selectedPartId}"`);
+		} else if (action.kind === 'color') {
+			target.material = { ...(target.material ?? {}), color: action.hex };
+			pushEdit(next, `Colored "${selectedPartId}" → ${action.hex}`);
+		}
+	}
+
 	function downloadSpriteSheet() {
 		if (!currentBuild) return;
 		const res = bakeSpriteSheet(currentBuild, {
@@ -1242,6 +1379,7 @@ Frame Time: 0.15
 		// Initialize scene from URL hash (#s=...), ?prompt=..., or ?template=...
 		const hash = window.location.hash;
 		const params = new URLSearchParams(window.location.search);
+		embedMode = params.get('embed') === '1';
 		const queryPrompt = params.get('prompt');
 		const queryTpl = params.get('template');
 		if (hash.startsWith('#s=')) {
@@ -1268,12 +1406,58 @@ Frame Time: 0.15
 
 		let pointerNX = 0;
 		let pointerNY = 0;
+		let downX = 0;
+		let downY = 0;
+		const raycaster = new THREE.Raycaster();
+		const ndc = new THREE.Vector2();
+
+		const onPointerDown = (e: PointerEvent) => {
+			downX = e.clientX;
+			downY = e.clientY;
+		};
+		const onPointerUp = (e: PointerEvent) => {
+			if (!viewportEl || !modelRoot || !currentBuild) return;
+			if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return; // was orbit drag
+			const rect = viewportEl.getBoundingClientRect();
+			ndc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+			ndc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+			raycaster.setFromCamera(ndc, camera);
+			const hits = raycaster.intersectObject(modelRoot, true);
+			if (!hits.length) {
+				selectedPartId = '';
+				return;
+			}
+			const pt = hits[0].point;
+			// Map grounded hit coordinate back to compiled Prim space (subtract build.offset)
+			const wx = pt.x - currentBuild.offset[0];
+			const wy = pt.y - currentBuild.offset[1];
+			const wz = pt.z - currentBuild.offset[2];
+			let bestPart = '';
+			let bestDist = Infinity;
+			for (const p of currentBuild.compiled.prims) {
+				if (p.part.hidden || p.part.op === 'carve') continue;
+				const cx = Math.max(p.min[0], Math.min(p.max[0], wx));
+				const cy = Math.max(p.min[1], Math.min(p.max[1], wy));
+				const cz = Math.max(p.min[2], Math.min(p.max[2], wz));
+				const d = Math.hypot(wx - cx, wy - cy, wz - cz);
+				if (d < bestDist) {
+					bestDist = d;
+					bestPart = p.part.id;
+				}
+			}
+			if (bestPart) {
+				selectedPartId = bestPart;
+			}
+		};
+
 		const onPointerMove = (e: PointerEvent) => {
 			if (!viewportEl) return;
 			const rect = viewportEl.getBoundingClientRect();
 			pointerNX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
 			pointerNY = ((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 - 1;
 		};
+		viewportEl.addEventListener('pointerdown', onPointerDown, { passive: true });
+		viewportEl.addEventListener('pointerup', onPointerUp, { passive: true });
 		viewportEl.addEventListener('pointermove', onPointerMove, { passive: true });
 
 		let lastTime = performance.now();
@@ -1321,6 +1505,8 @@ Frame Time: 0.15
 		io?.observe(viewportEl);
 
 		return () => {
+			viewportEl?.removeEventListener('pointerdown', onPointerDown);
+			viewportEl?.removeEventListener('pointerup', onPointerUp);
 			viewportEl?.removeEventListener('pointermove', onPointerMove);
 			window.removeEventListener('resize', onResize);
 			ro?.disconnect();
@@ -1330,9 +1516,9 @@ Frame Time: 0.15
 		};
 	});
 
-	const pageTitle = 'Interactive 3D Agent Studio — Clayform for Game Developers & 3D Websites';
+	const pageTitle = 'Interactive 3D Agent Studio — Geometry Nodes, Click-to-Edit, Game Prefabs & 3D Websites';
 	const pageDesc =
-		'Zero-install browser 3D studio powered by @s1444/clayform/browser. Test closed-loop AI agent edits, generate multi-tier game variants, convert 2D SVGs to 3D, bake 8-direction sprite sheets, and export Godot (.tscn + .gd), Unity (.cs), Svelte 5, Threlte, Next.js, or React Three Fiber components.';
+		'Zero-install browser 3D studio powered by @s1444/clayform/browser. Click any part in 3D to edit directly, tweak live Geometry Nodes sliders, bake Voronoi destruction physics, export .stl/.3mf 3D prints, Godot 4 / Unity prefabs, or Svelte 5 / R3F web heroes.';
 </script>
 
 <svelte:head>
@@ -1345,18 +1531,31 @@ Frame Time: 0.15
 	<meta name="twitter:description" content={pageDesc} />
 </svelte:head>
 
-<main id="main" class="play-wrap" data-state={buildState}>
+<main id="main" class="play-wrap" class:embed-only={embedMode} data-state={buildState}>
+	{#if !embedMode}
 	<header class="play-top">
 		<div>
-			<h1>Interactive 3D Agent Studio — Games &amp; Websites</h1>
+			<h1>Interactive 3D Agent Studio — Games, Worlds &amp; Websites</h1>
 			<p>
-				Powered live in your browser by <code>@s1444/clayform/browser</code>: inspect the exact Part-ID colors, sockets, colliders, and
-				9 critics your AI coding agent sees, then export playable Godot 4 / Unity prefabs, multi-tier loot &amp; enemy variants, 2.5D
-				sprite sheets, or interactive Svelte 5 / Threlte / Next.js / R3F web heroes.
+				Click any part directly in the 3D viewport to edit, tweak live <strong>Geometry Nodes</strong> sliders, bake
+				<strong>Voronoi destruction physics</strong>, or export playable Godot 4 / Unity prefabs, <code>.stl/.3mf</code> 3D prints, and
+				Svelte 5 / Next.js / R3F web components.
 			</p>
 		</div>
 		<div class="top-actions">
 			<button type="button" class="btn primary" data-agent-action="export-glb" onclick={downloadGlb}>Download .glb</button>
+			<button
+				type="button"
+				class="btn"
+				aria-pressed={activeDrawer === 'geonodes'}
+				data-agent-action="toggle-geonodes"
+				onclick={() => {
+					toggleDrawer('geonodes');
+					if (activeDrawer === 'geonodes' && !Object.keys(geoParams).length) loadGeoPreset(geoPresetKey);
+				}}
+			>
+				Geometry Nodes
+			</button>
 			<button
 				type="button"
 				class="btn"
@@ -1393,8 +1592,14 @@ Frame Time: 0.15
 			>
 				SVG → 3D
 			</button>
+			<button type="button" class="btn" data-agent-action="bake-physics-shatter" onclick={downloadPhysicsShatter}>
+				Physics Shatter .glb
+			</button>
 			<button type="button" class="btn" data-agent-action="bake-spritesheet" onclick={downloadSpriteSheet}>
 				2.5D Sprite Sheet
+			</button>
+			<button type="button" class="btn" data-agent-action="export-3mf" onclick={() => downloadPrintFile('3mf')}>
+				3D Print (.3mf)
 			</button>
 			<button
 				type="button"
@@ -1413,6 +1618,9 @@ Frame Time: 0.15
 				onclick={() => toggleDrawer('retopo')}
 			>
 				Quad Retopo &amp; Bake
+			</button>
+			<button type="button" class="btn" data-agent-action="showcase-card" onclick={downloadShowcaseCard}>
+				4-Panel Proof PNG
 			</button>
 			<button
 				type="button"
@@ -1452,9 +1660,62 @@ Frame Time: 0.15
 		/>
 		<button type="submit" class="btn primary" data-agent-action="quick-create">Generate 3D</button>
 	</form>
+	{/if}
 
 	{#if statusNotice}
 		<div class="notice" role="status" aria-live="polite">{statusNotice}</div>
+	{/if}
+
+	{#if activeDrawer === 'geonodes'}
+		{@const activeGeo = GEO_GRAPH_PRESETS[geoPresetKey]}
+		<section class="byok-panel" aria-label="Parametric Geometry Nodes Generator">
+			<div class="byok-head">
+				<h2>Declarative Geometry Nodes &amp; Parametric Sliders (<code>eval_geograph</code>)</h2>
+				<span class="badge">clayform-graph/1 · Real-Time Catenary, Ivy &amp; Booleans</span>
+			</div>
+			<p>
+				Select a parametric generator graph and drag any parameter slider — catenary cables, helical stairs, space-colonization climbing
+				ivy, and boolean panels re-evaluate deterministically into <code>clayform/1</code> parts.
+			</p>
+			<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;">
+				{#each Object.entries(GEO_GRAPH_PRESETS) as [key, g] (key)}
+					<button
+						type="button"
+						class="chip"
+						style={geoPresetKey === key ? 'background:#1c3f94;color:#fff;border-color:#1c3f94;' : ''}
+						onclick={() => loadGeoPreset(key)}
+					>
+						{g.name}
+					</button>
+				{/each}
+			</div>
+			{#if activeGeo}
+				<div class="byok-grid">
+					{#each Object.entries(activeGeo.params) as [pKey, pDef] (pKey)}
+						<label>
+							<span>{pDef.label ?? pKey}: <code>{geoParams[pKey] ?? pDef.default}</code></span>
+							{#if pDef.type === 'number'}
+								<input
+									type="range"
+									min={pDef.min}
+									max={pDef.max}
+									step={pDef.step ?? 0.05}
+									value={Number(geoParams[pKey] ?? pDef.default)}
+									oninput={(e) => updateGeoParam(pKey, Number((e.currentTarget as HTMLInputElement).value))}
+								/>
+							{:else if pDef.type === 'color'}
+								<input
+									type="color"
+									value={String(geoParams[pKey] ?? pDef.default)}
+									oninput={(e) => updateGeoParam(pKey, (e.currentTarget as HTMLInputElement).value)}
+									style="height: 36px; padding: 2px;"
+								/>
+							{/if}
+						</label>
+					{/each}
+				</div>
+			{/if}
+		</section>
 	{/if}
 
 	{#if activeDrawer === 'variants'}
@@ -1947,12 +2208,45 @@ Frame Time: 0.15
 						>
 							{speed}x
 						</button>
+						<button
+							type="button"
+							class="btn sm"
+							data-agent-action="mix-nla-run-attack"
+							title="Layer upper-body attack over lower-body run (NLA)"
+							onclick={applyNlaRunAttack}
+						>
+							+ NLA Run+Attack
+						</button>
 					</div>
 				{/if}
 			</div>
 
+			{#if selectedPartId && !embedMode}
+				<div class="part-inspector" role="region" aria-label="Selected 3D part direct manipulation">
+					<span>Selected Part: <code>{selectedPartId}</code></span>
+					<input
+						type="color"
+						aria-label="Selected part color"
+						value="#2563eb"
+						onchange={(e) => manipulateSelectedPart({ kind: 'color', hex: (e.currentTarget as HTMLInputElement).value })}
+						style="width:28px;height:28px;padding:1px;border:1px solid var(--line);border-radius:6px;cursor:pointer;"
+					/>
+					<button type="button" class="btn sm" onclick={() => manipulateSelectedPart({ kind: 'scale', factor: 1.12 })}>Scale +</button>
+					<button type="button" class="btn sm" onclick={() => manipulateSelectedPart({ kind: 'scale', factor: 0.89 })}>Scale −</button>
+					<button type="button" class="btn sm" onclick={() => manipulateSelectedPart({ kind: 'rotateY', delta: 15 })}>Rot +15°</button>
+					<button type="button" class="btn sm" onclick={() => manipulateSelectedPart({ kind: 'rotateY', delta: -15 })}>Rot −15°</button>
+					<button type="button" class="btn sm" onclick={() => manipulateSelectedPart({ kind: 'nudge', axis: 1, delta: 0.04 })}>Up</button>
+					<button type="button" class="btn sm" onclick={() => manipulateSelectedPart({ kind: 'nudge', axis: 1, delta: -0.04 })}>Down</button>
+					<button type="button" class="btn sm" onclick={() => manipulateSelectedPart({ kind: 'delete' })}>Delete</button>
+					<button type="button" class="btn sm" onclick={() => (selectedPartId = '')}>Close</button>
+				</div>
+			{:else if !embedMode}
+				<div class="part-hint">Tip: Click any part directly on the 3D model to scale, rotate, recolor, nudge, or delete it (writes back to JSON).</div>
+			{/if}
+
 			<div class="viewport" bind:this={viewportEl}></div>
 
+			{#if !embedMode}
 			<div class="diagnostics">
 				<div class="stats-row">
 					<span><strong>{stats.parts}</strong> parts ({stats.mirrored} mirrored)</span>
@@ -1969,6 +2263,7 @@ Frame Time: 0.15
 					<p class="issue {iss.severity}">{iss.text}</p>
 				{/each}
 			</div>
+			{/if}
 		</section>
 	</div>
 </main>
@@ -1978,6 +2273,34 @@ Frame Time: 0.15
 		max-width: 1360px;
 		margin: 0 auto;
 		padding: var(--s5);
+	}
+	.play-wrap.embed-only {
+		padding: 0;
+		max-width: none;
+	}
+	.play-wrap.embed-only :global(.editor-pane) {
+		display: none;
+	}
+	.play-wrap.embed-only :global(.workspace) {
+		grid-template-columns: 1fr;
+	}
+	.part-inspector {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px;
+		padding: 8px 12px;
+		background: #eff6ff;
+		border-bottom: 1px solid #bfdbfe;
+		font-size: 12.5px;
+		color: #1e3a8a;
+	}
+	.part-hint {
+		padding: 6px 12px;
+		background: #f9fafb;
+		border-bottom: 1px solid var(--line);
+		font-size: 12px;
+		color: #6b7280;
 	}
 	.play-top {
 		display: flex;

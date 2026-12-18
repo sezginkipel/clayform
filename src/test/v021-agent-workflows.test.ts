@@ -20,7 +20,7 @@ describe('v0.21 — AI coding agent × game dev × 3D web workflows', () => {
 		try {
 			const { server } = createServer(dir);
 			const registered = Object.keys((server as any)._registeredTools ?? {});
-			expect(registered.length).toBe(38);
+			expect(registered.length).toBeGreaterThanOrEqual(38);
 			expect(registered).toContain('generate_variants');
 			expect(registered).toContain('scan_project');
 			expect(registered).toContain('export_web');

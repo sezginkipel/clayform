@@ -1,5 +1,6 @@
 import { pages } from '$lib/docs';
 import { SITE_URL } from '$lib/meta';
+import { TEMPLATES } from '../../../../src/templates/index';
 
 export const prerender = true;
 
@@ -7,6 +8,16 @@ export function GET() {
 	const urls = [
 		{ loc: `${SITE_URL}/`, priority: '1.0', changefreq: 'weekly' },
 		{ loc: `${SITE_URL}/play`, priority: '0.9', changefreq: 'weekly' },
+		{ loc: `${SITE_URL}/tools`, priority: '0.9', changefreq: 'weekly' },
+		{ loc: `${SITE_URL}/tools/svg-to-3d`, priority: '0.9', changefreq: 'weekly' },
+		{ loc: `${SITE_URL}/tools/mesh-doctor`, priority: '0.9', changefreq: 'weekly' },
+		{ loc: `${SITE_URL}/tools/sprite-baker`, priority: '0.9', changefreq: 'weekly' },
+		{ loc: `${SITE_URL}/templates`, priority: '0.9', changefreq: 'weekly' },
+		...TEMPLATES.map((t) => ({
+			loc: `${SITE_URL}/templates/${t.id}`,
+			priority: '0.8',
+			changefreq: 'monthly'
+		})),
 		{ loc: `${SITE_URL}/benchmark`, priority: '0.9', changefreq: 'weekly' },
 		{ loc: `${SITE_URL}/showcase`, priority: '0.8', changefreq: 'weekly' },
 		...pages.map((p) => ({

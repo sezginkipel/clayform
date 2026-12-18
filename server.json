@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
   "name": "io.github.sezginkipel/clayform",
-  "title": "Clayform — Agent-Native 3D Workshop & MCP Server",
-  "description": "3D engine & MCP server for AI coding agents: semantic part anchors, part-ID vision, 9 self-healing critics, playable Godot 4/Unity prefabs, multi-tier variants, 2.5D sprite sheets & Svelte/React/R3F 3D web heroes. No Blender.",
-  "version": "0.21.0",
+  "title": "Clayform — Agent-Native 3D Engine & MCP Server (44 Tools)",
+  "description": "3D engine & MCP server for AI coding agents: Geometry Nodes, Playable World + NavMesh composer, Universal Mesh Doctor (.glb/.obj/.stl/.3mf), Godot 4/Unity prefabs, NLA & rigid-body physics baking, 2.5D sprite sheets & Svelte/React/R3F 3D web heroes.",
+  "version": "0.22.0",
   "websiteUrl": "https://clayform.sadelabs.site",
   "repository": {
     "url": "https://github.com/sezginkipel/clayform",
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@s1444/clayform",
-      "version": "0.21.0",
+      "version": "0.22.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"

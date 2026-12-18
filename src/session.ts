@@ -77,6 +77,22 @@ export class Workspace {
 		return { id, scene };
 	}
 
+	put(rawId: string, doc: unknown): { id: string; scene: Scene } {
+		const r = parseScene(doc);
+		if (!r.ok) throw new Error(r.error);
+		const id = rawId.toLowerCase().normalize('NFKD').replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'scene';
+		const existing = this.scenes.get(id);
+		if (existing) {
+			existing.undo.push(existing.scene);
+			existing.redo = [];
+			existing.scene = r.scene;
+		} else {
+			this.scenes.set(id, { scene: r.scene, undo: [], redo: [], snapshots: new Map() });
+		}
+		this.save(id);
+		return { id, scene: r.scene };
+	}
+
 	load(path: string): { id: string; scene: Scene } {
 		return this.import(JSON.parse(readFileSync(userPath(path), 'utf8')));
 	}

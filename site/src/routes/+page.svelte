@@ -183,13 +183,13 @@
 
 <main id="main">
 	<section class="lead">
-		<p class="eyebrow">Open source · v{VERSION} · 38 MCP Tools · Built for Claude Code, Cursor, VS Code &amp; Windsurf · $0 API Cost</p>
+		<p class="eyebrow">Open source · v{VERSION} · 44 MCP Tools · Geometry Nodes · World + NavMesh · Mesh Doctor · $0 API Cost</p>
 		<h1>Your AI coding agent can now build, rig, animate, and ship 3D — straight into your game or website.</h1>
 		<p class="sub">
 			AI agents fail at 3D when forced to write blind Blender Python scripts or raw vertex math. Clayform gives your agent
-			<strong>semantic surface anchors</strong>, <strong>color-coded part vision</strong>, and <strong>9 self-healing critics</strong> — so one
-			prompt in your IDE ships playable <strong>Godot 4 &amp; Unity prefabs</strong>, multi-tier variant packs, 2.5D sprite sheets, or
-			interactive <strong>Svelte, Next.js &amp; R3F 3D web components</strong>.
+			<strong>semantic surface anchors</strong>, <strong>color-coded part vision</strong>, <strong>declarative Geometry Nodes</strong>,
+			<strong>walkable NavMesh worlds</strong>, and <strong>9 self-healing critics</strong> — shipping playable
+			<strong>Godot 4 &amp; Unity prefabs</strong>, <code>.stl/.3mf</code> prints, or interactive <strong>Svelte, Next.js &amp; R3F 3D web heroes</strong>.
 		</p>
 
 		<div class="client-tabs" role="tablist" aria-label="Connect Clayform to your AI coding agent">
@@ -216,8 +216,8 @@
 
 		<div class="cta-row">
 			<a class="cta-primary" href="/play" data-agent-action="open-playground">Try Live 3D Studio (No Install) →</a>
-			<a class="cta-secondary" href="/docs/godot">Game Engine Workflow</a>
-			<a class="cta-secondary" href="/docs/web">3D Websites &amp; SVG → 3D</a>
+			<a class="cta-secondary" href="/tools">Free Browser 3D Tools</a>
+			<a class="cta-secondary" href="/templates">53 Free 3D Models</a>
 			<a class="cta-secondary" href="/benchmark">~78% Token Savings Benchmark</a>
 		</div>
 	</section>
@@ -287,7 +287,7 @@
 	<section class="recipes-section" aria-labelledby="recipes-title">
 		<div class="strip-head">
 			<h2 id="recipes-title">What you ask your agent → what lands in your repo</h2>
-			<a href="/docs/mcp-tools">All 38 MCP tools →</a>
+			<a href="/docs/mcp-tools">All 44 MCP tools →</a>
 		</div>
 		<p class="section-lead">
 			Copy any prompt below into <strong>Claude Code</strong>, <strong>Cursor</strong>, <strong>VS Code Copilot</strong>, or
@@ -360,13 +360,13 @@
 
 	<section class="sheet" aria-labelledby="sheet-title">
 		<div class="strip-head" style="margin-bottom: var(--s4);">
-			<h2 id="sheet-title">{data.templates.length} critic-verified starter templates</h2>
-			<a href="/play">Edit any template live in /play →</a>
+			<h2 id="sheet-title">{data.templates.length} free 3D models &amp; starter templates</h2>
+			<a href="/templates">Browse all {data.templates.length} download pages →</a>
 		</div>
 		<ul>
 			{#each data.templates as t (t.id)}
 				<li>
-					<a href={`/play?template=${t.id}`} title={`Open ${t.title} in 3D Studio`}>
+					<a href={`/templates/${t.id}`} title={`Download ${t.title} (.glb, .stl, Godot, Unity, React, Svelte)`}>
 						<img src={t.src} alt={`${t.title}, rendered by Clayform`} width="256" height="256" loading="lazy" />
 						<span>{t.id}</span>
 					</a>
@@ -374,10 +374,9 @@
 			{/each}
 		</ul>
 		<p class="caption">
-			Every template passes all 9 Clayform critics and Khronos glTF 2.0 validation. Agents start from the closest template (or 7 parametric
-			macros: <code>building</code>, <code>vehicle</code>, <code>foliage</code>, <code>weapon</code>, <code>modular_wall</code>,
-			<code>biome_tile</code>, <code>ui_3d_icon</code>) and customize it in seconds.
-			<a href="/docs/templates">Browse full template reference →</a>
+			Every template passes all 9 Clayform critics and Khronos glTF 2.0 validation. Click any model above to download
+			<code>.glb</code>, <code>.stl/.3mf</code>, Godot 4 <code>.tscn</code>, Unity C#, or Svelte/React hero components — or
+			<a href="/tools">use our free browser 3D tools →</a>
 		</p>
 	</section>
 
@@ -397,48 +396,48 @@
 	{/if}
 
 	<section class="more" aria-labelledby="more-title">
-		<h2 id="more-title">Everything your agent needs in one zero-GPU npm package</h2>
+		<h2 id="more-title">Blender-caliber 3D capabilities, designed from scratch for AI agents</h2>
 		<dl>
+			<div>
+				<dt><a href="/play">Declarative Geometry Nodes</a></dt>
+				<dd><code>eval_geograph</code> evaluates parametric <code>clayform-graph/1</code> catenary bridges, spiral stairs, climbing ivy, and boolean sci-fi corridors with live sliders.</dd>
+			</div>
+			<div>
+				<dt><a href="/tools/mesh-doctor">Universal Mesh Doctor &amp; 3D Print</a></dt>
+				<dd><code>doctor_mesh</code> repairs external <code>.glb</code>, <code>.obj</code> &amp; <code>.stl</code> files: grounds pivots, decimates via Meshopt, adds LODs/colliders, auto-rigs, and exports <code>.stl</code> &amp; <code>.3mf</code>.</dd>
+			</div>
+			<div>
+				<dt><a href="/docs/mcp-tools">Playable Worlds &amp; Walkable NavMesh</a></dt>
+				<dd><code>build_world</code> composes heightfield terrains, carved roads/rivers, biome scatter, slope-filtered walkable NavMeshes (A* verified), and Godot 4 <code>.tscn</code> levels.</dd>
+			</div>
+			<div>
+				<dt><a href="/docs/animation">NLA Layering &amp; Physics Shatter</a></dt>
+				<dd><code>mix_animations</code> layers upper-body attacks onto running legs; <code>bake_physics</code> bakes 3D Voronoi rigid-body shatter &amp; bounce into animated <code>.glb</code>s.</dd>
+			</div>
 			<div>
 				<dt><a href="/docs/godot">Godot 4, Unity &amp; Unreal Sync</a></dt>
 				<dd><code>export_prefab</code> &amp; <code>sync_engine</code> emit <code>.tscn</code> + <code>.gd</code>, <code>Controller.cs</code>, <code>-convcolonly</code> / <code>UCX_</code> colliders, and Humanoid/Mixamo/UE5 bone names.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/web">Svelte, Next.js, R3F &amp; Threlte</a></dt>
-				<dd><code>export_web</code> generates interactive 3D heroes with <code>cursor-follow</code>, <code>scroll-story</code> keyframes, and part-anchored HTML <code>hotspots</code>.</dd>
+				<dt><a href="/docs/web">Svelte, Next.js, R3F &amp; <code>&lt;clayform-viewer&gt;</code></a></dt>
+				<dd><code>export_web</code> generates interactive 3D heroes with <code>cursor-follow</code>, <code>scroll-story</code> keyframes, part-anchored HTML <code>hotspots</code>, plus 1-line <code>/embed.js</code>.</dd>
 			</div>
 			<div>
 				<dt><a href="/docs/mcp-tools">1-Call Multi-Tier Variants</a></dt>
 				<dd><code>generate_variants</code> creates 2–8 critic-clean enemy/loot/theme tiers with <code>variants.json</code> and a 1-draw-call shared PBR atlas.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/web">2D SVG → Beveled 3D</a></dt>
-				<dd><code>import_svg</code> parses Bezier/arc <code>&lt;svg&gt;</code> paths and carves interior holes automatically for 3D logos, badges, and UI icons.</dd>
+				<dt><a href="/tools/svg-to-3d">2D SVG &amp; PNG Sketch → 3D</a></dt>
+				<dd><code>import_svg</code> extrudes vector logos with hole carving; <code>sketch_to_3d</code> reconstructs editable 3D scenes from 2D PNG silhouettes at $0 API cost.</dd>
 			</div>
 			<div>
-				<dt><a href="/docs/export">2.5D Sprite Sheets &amp; Voronoi Fracture</a></dt>
-				<dd><code>bake_spritesheet</code> renders 8-way pixel-art sheets + 2D normal maps + Godot <code>.tres</code>; <code>fracture_scene</code> builds intact, damaged &amp; shattered props.</dd>
-			</div>
-			<div>
-				<dt><a href="/docs/realism#3-clean-quad-dominant-retopology--high-to-low-poly-normal-baking">Quad Retopo &amp; Normal Baking</a></dt>
-				<dd><code>retopo_scene</code> outputs 4-vertex Wavefront <code>.obj</code> quads, Conformal LSCM UVs, and High-to-Low tangent normal/AO/ORM maps.</dd>
-			</div>
-			<div>
-				<dt><a href="/docs/realism#6-external-bvh-mocap--mixamo-glb-animation-retargeting">BVH, Mixamo &amp; Static Auto-Rig</a></dt>
-				<dd><code>retarget_animation</code> maps external <code>.bvh</code> / Mixamo <code>.glb</code> clips without foot sliding; <code>rig_imported_mesh</code> rigs static meshes.</dd>
-			</div>
-			<div>
-				<dt><a href="/docs/layouts">Multi-Object Worlds &amp; Physics Settle</a></dt>
-				<dd><code>set_layout</code> &amp; <code>create_asset_pack</code> assemble scenes with gravity settling, overlap checks, and GPU-instanced scene-graph <code>.glb</code>s.</dd>
-			</div>
-			<div>
-				<dt><a href="/docs/cli-and-library">Node, Browser &amp; Edge SDKs</a></dt>
-				<dd>Run via stdio/HTTP MCP, CLI, Node SDK, or <code>@s1444/clayform/browser</code> inside Vite, SvelteKit, Next.js, and Cloudflare Workers.</dd>
+				<dt><a href="/tools/sprite-baker">2.5D Sprite Sheets &amp; Quad Retopo</a></dt>
+				<dd><code>bake_spritesheet</code> renders 8-way pixel-art sheets + 2D normal maps + Godot <code>.tres</code>; <code>retopo_scene</code> outputs 4-vertex <code>.obj</code> quads &amp; LSCM normal maps.</dd>
 			</div>
 		</dl>
 		<p class="source">
-			Read the <a href="/docs">documentation</a>, compare token benchmarks on <a href="/benchmark">/benchmark</a>, or star the
-			<a href={REPO} target="_blank" rel="noopener noreferrer">source on GitHub</a>.
+			Read the <a href="/docs">documentation</a>, use the <a href="/tools">free online 3D tools</a>, compare token benchmarks on
+			<a href="/benchmark">/benchmark</a>, or star the <a href={REPO} target="_blank" rel="noopener noreferrer">source on GitHub</a>.
 		</p>
 	</section>
 </main>

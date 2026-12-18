@@ -42,15 +42,17 @@ Always use the **Clayform MCP** tools instead of writing raw vertex buffers or b
 
 1. **Auto-detect repo & fast start**:
    - Call \`scan_project\` to detect the project's game engine or web framework and target asset folder.
-   - Call \`quick_create\` with a natural-language description (e.g. \`"medieval knight with cape"\`, \`"3D SaaS lightning icon"\`, \`"forest biome tile"\`), or \`list_templates\` (53 verified templates) + \`new_scene\`, or \`edit\` with \`add_macro\` / \`import_svg\`.
+   - Call \`quick_create\` with a natural-language description, \`eval_geograph\` for parametric Geometry Nodes (suspension bridges, spiral stairs, climbing ivy, sci-fi corridors, catenary cables), \`sketch_to_3d\` for 2D PNG sketches, or \`list_templates\` (53 verified templates) + \`new_scene\`.
 2. **Place parts semantically, never floating**:
    - Attach parts via \`attach: { "to": "<part>", "side": "top|bottom|left|right|front|back", "embed": 0.25 }\`, \`wrap\` (SDF shrinkwrap), \`repeat.path\` (3D splines), and \`mirror: true\`.
 3. **Inspect visually & run self-healing critics**:
    - After every \`edit\`, read the critic output and call \`render\` with \`mode: "parts"\` so every part is color-coded with an ID legend.
    - If critics suggest fixes (\`buried\`, \`too-small\`, \`cloth\`, \`colors-blend\`, \`over-budget\`, \`off-grid\`), call \`auto_fix\`.
-4. **Ship to Games or 3D Websites in one call**:
+4. **Ship to Games, Worlds, 3D Websites, or 3D Printers in one call**:
+   - **External Mesh Doctor & 3D Printing**: Call \`doctor_mesh\` on any existing \`.glb\`, \`.obj\`, or \`.stl\` to weld/clean topology, center & ground pivot, decimate triangles, add LODs + colliders, auto-rig characters, and emit \`.glb\`, \`.stl\`, and \`.3mf\`.
+   - **Playable 3D Levels & NavMesh**: Call \`build_world\` to generate heightfield terrain, roads/rivers, grounded biome props, a verified walkable NavMesh (A* spawn-to-goal check), and a Godot 4 \`.tscn\` level or playable HTML5 world.
    - **Multi-tier variants**: Call \`generate_variants\` (\`shared_atlas: 1024\`) to output 2..8 enemy/loot/theme variants + \`variants.json\` + 1-draw-call shared atlas.
-   - **Games**: Call \`export_prefab\` (Godot 4 \`.tscn\`+\`.gd\` or Unity \`Controller.cs\`), \`bake_spritesheet\` (8-dir 2.5D sprites + normal map + \`.tres\`), \`retarget_animation\` (\`.bvh\` / Mixamo \`.glb\`), \`retopo_scene\`, or \`fracture_scene\`.
+   - **Games & Animation**: Call \`export_prefab\` (Godot 4 \`.tscn\`+\`.gd\` or Unity \`Controller.cs\`), \`mix_animations\` (NLA upper/lower body layering e.g. \`run\` + \`attack\` + engine state machine), \`bake_physics\` (baked Voronoi rigid-body shatter \`.glb\`), \`bake_spritesheet\`, \`retarget_animation\`, or \`retopo_scene\`.
    - **3D Websites**: Call \`export_web\` (\`.svelte\`, \`.threlte.svelte\`, \`.tsx\`, \`.r3f.tsx\`, \`.html\`) with \`cursor-follow\`, \`scroll-story\`, and part-anchored \`hotspots\`.
 
 ### Stack-Specific Rules

@@ -853,6 +853,131 @@ async function main() {
 		case 'guide':
 			console.log(GUIDE);
 			return;
+		case 'geonodes': {
+			const { evaluateGeoGraph, GEO_GRAPH_PRESETS } = await import('./geonodes.js');
+			const target = pos[0] ?? 'list';
+			if (target === 'list') {
+				for (const [k, g] of Object.entries(GEO_GRAPH_PRESETS)) {
+					console.log(`${k} — ${g.name} (params: ${Object.keys(g.params).join(', ')})`);
+				}
+				return;
+			}
+			const graphDoc = GEO_GRAPH_PRESETS[target] ?? JSON.parse(readFileSync(target, 'utf8'));
+			const overrides: Record<string, number | string | boolean> = {};
+			if (flags.has('params')) {
+				Object.assign(overrides, JSON.parse(flags.get('params')!));
+			}
+			const evaluated = evaluateGeoGraph(graphDoc, overrides);
+			const out = flags.get('out') ?? `${target.replace(/[^a-z0-9_-]/gi, '_')}.glb`;
+			if (out.endsWith('.json')) {
+				writeFileSync(out, JSON.stringify(evaluated.scene, null, 2) + '\n', 'utf8');
+				console.log(`evaluated ${evaluated.nodeCount} nodes → ${evaluated.generatedParts} parts → ${out}`);
+			} else {
+				const b = await simplifyBuild(await buildSceneAsync(evaluated.scene));
+				const g = exportGlb(b, { collision: 'parts', naming: 'godot' });
+				writeFileSync(out, g.glb);
+				console.log(`evaluated ${evaluated.nodeCount} nodes → ${g.stats.triangles.toLocaleString('en')} tris → ${out}`);
+			}
+			return;
+		}
+		case 'doctor':
+		case 'print': {
+			const { doctorMesh } = await import('./mesh-doctor.js');
+			const { mkdirSync } = await import('node:fs');
+			const { join } = await import('node:path');
+			if (!pos[0]) die('usage: clayform doctor <mesh.glb|mesh.obj|mesh.stl|template> [-o ./doctored] [--triangles 4000] [--autorig biped|quadruped|vehicle] [--scale-mm 100]');
+			let inputBytes: Uint8Array;
+			let nameStem = stem(pos[0]);
+			let formatHint: 'glb' | 'obj' | 'stl' | undefined;
+			const tpl = TEMPLATES.find((t) => t.id === pos[0]);
+			if (tpl) {
+				const b = await buildSceneAsync(tpl.scene, { resolution: 56 });
+				inputBytes = exportGlb(b).glb;
+				nameStem = tpl.id;
+				formatHint = 'glb';
+			} else {
+				inputBytes = new Uint8Array(readFileSync(pos[0]));
+				const low = pos[0].toLowerCase();
+				if (low.endsWith('.glb')) formatHint = 'glb';
+				else if (low.endsWith('.obj')) formatHint = 'obj';
+				else if (low.endsWith('.stl')) formatHint = 'stl';
+			}
+			const res = await doctorMesh(inputBytes, {
+				name: nameStem,
+				formatHint,
+				targetTriangles: flags.has('triangles') ? Number(flags.get('triangles')) : undefined,
+				targetHeight: flags.has('height') ? Number(flags.get('height')) : undefined,
+				autoRig: flags.get('autorig') as any,
+				engineNaming: (flags.get('engine') as any) ?? 'godot',
+				printScaleMm: flags.has('scale-mm') ? Number(flags.get('scale-mm')) : 100
+			});
+			const outDir = flags.get('out') ?? `./${nameStem}-doctored`;
+			mkdirSync(outDir, { recursive: true });
+			writeFileSync(join(outDir, `${nameStem}.glb`), res.glb);
+			writeFileSync(join(outDir, `${nameStem}.stl`), res.stl);
+			writeFileSync(join(outDir, `${nameStem}.3mf`), res.threemf);
+			console.log(res.summary);
+			console.log(`wrote ${outDir}/${nameStem}.glb, ${nameStem}.stl, ${nameStem}.3mf`);
+			return;
+		}
+		case 'world': {
+			const { buildWorld, WORLD_PRESETS } = await import('./world.js');
+			const { mkdirSync } = await import('node:fs');
+			const { join } = await import('node:path');
+			const target = pos[0] ?? 'fantasy_outpost';
+			const spec = WORLD_PRESETS[target] ?? JSON.parse(readFileSync(target, 'utf8'));
+			const built = buildWorld(spec);
+			const slug = spec.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'world';
+			const dir = flags.get('out') ?? `./${slug}`;
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, `${slug}.glb`), built.glb);
+			writeFileSync(join(dir, `${slug}_navmesh.glb`), built.navmeshGlb);
+			writeFileSync(join(dir, `${slug}.tscn`), built.godotTscn, 'utf8');
+			writeFileSync(join(dir, `${slug}.html`), built.playableHtml, 'utf8');
+			console.log(`built world "${spec.name}" → ${dir}/ (${built.navMesh.walkableTriangles} walkable NavMesh tris, A* path: ${built.pathCheck.reachable ? `${built.pathCheck.distanceMeters}m` : 'blocked'})`);
+			return;
+		}
+		case 'shatter': {
+			const { bakeRigidBodyDestruction } = await import('./anim/nla-physics.js');
+			if (!pos[0]) die('usage: clayform shatter <scene|template> [-o out_shatter.glb] [--chunks 7]');
+			const sceneDoc = loadSceneSoft(pos[0]);
+			const built = await buildSceneAsync(sceneDoc, { resolution: 52 });
+			const sim = bakeRigidBodyDestruction(built, {
+				chunks: flags.has('chunks') ? Number(flags.get('chunks')) : 7
+			});
+			const out = flags.get('out') ?? `${stem(pos[0])}_shatter.glb`;
+			writeFileSync(out, sim.glb);
+			console.log(`baked ${sim.chunkCount}-chunk Voronoi rigid-body destruction (${sim.frames} frames) → ${out}`);
+			return;
+		}
+		case 'sketch': {
+			const { sketchToScene } = await import('./sketch-to-3d.js');
+			if (!pos[0]) die('usage: clayform sketch <drawing.png> [-o out.clay.json|out.glb] [--mode auto|stack|lathe|biped]');
+			const pngBytes = new Uint8Array(readFileSync(pos[0]));
+			const res = sketchToScene(pngBytes, {
+				name: stem(pos[0]),
+				mode: (flags.get('mode') as any) ?? 'auto'
+			});
+			const out = flags.get('out') ?? `${stem(pos[0])}.clay.json`;
+			if (out.endsWith('.glb')) {
+				const b = await simplifyBuild(await buildSceneAsync(res.scene));
+				writeFileSync(out, exportGlb(b, { rig: true }).glb);
+			} else {
+				writeFileSync(out, JSON.stringify(res.scene, null, 2) + '\n', 'utf8');
+			}
+			console.log(`reconstructed 3D scene (${res.detectedMode}, IoU ${res.iou}) → ${out}`);
+			return;
+		}
+		case 'showcase-card': {
+			const { renderViralShowcase } = await import('./showcase-card.js');
+			if (!pos[0]) die('usage: clayform showcase-card <scene|template> [-o showcase.png] [--prompt "..."]');
+			const sceneDoc = loadSceneSoft(pos[0]);
+			const card = renderViralShowcase(sceneDoc, { promptLabel: flags.get('prompt') });
+			const out = flags.get('out') ?? `${stem(pos[0])}-showcase.png`;
+			writeFileSync(out, card.png);
+			console.log(`wrote 1200×675 4-panel showcase card → ${out}`);
+			return;
+		}
 		case '--version':
 		case '-v':
 		case 'version':
@@ -866,6 +991,12 @@ async function main() {
                                         auto-detects your repo stack and writes MCP + agent rule files
   clayform scan [dir]                   detect repo engine/framework and print recommended 3D export recipe
   clayform create "<prompt>" [-o out.glb|out.clay.json] [--preview out.png]   instant zero-cost prompt-to-3D asset
+  clayform geonodes [list|<preset|graph.json>] [-o out.glb|out.clay.json] [--params '{"sag":0.5}']   Geometry Nodes graph
+  clayform doctor <file.glb|.obj|.stl|template> [-o dir] [--triangles N] [--autorig biped]           repair + LODs + .stl/.3mf
+  clayform world [fantasy_outpost|island_sanctuary|<world.json>] [-o dir]                            terrain + walkable NavMesh + Godot .tscn
+  clayform shatter <scene|template> [-o out_shatter.glb] [--chunks 7]                                baked rigid-body Voronoi physics GLB
+  clayform sketch <drawing.png> [-o out.clay.json|out.glb] [--mode auto|stack|lathe|biped]           zero-cost 2D PNG sketch to 3D
+  clayform showcase-card <scene|template> [-o showcase.png]                                          1200x675 4-panel social proof card
   clayform variants <scene|template> [--count 4] [--themes common,frost,ember,arcane] [--atlas 1024] [-o ./variants]
                                         generate multi-tier game/web variants + contact sheet + variants.json
   clayform demo [-o ./clayform-demo]    generate a Godot prefab + 4 loot variants + interactive 3D web hero in seconds

@@ -1,0 +1,78 @@
+{
+  "name": "clayform-3d-studio",
+  "displayName": "Clayform 3D Studio & MCP for AI Agents",
+  "description": "Live 3D viewport preview, Part-ID inspector, Mesh Doctor (.glb/.obj/.stl/.3mf), and 1-click MCP setup for Cursor, VS Code Copilot & Claude Code.",
+  "version": "0.22.0",
+  "publisher": "sadelabs",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sezginkipel/clayform.git"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "AI",
+    "Visualization",
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "3d",
+    "mcp",
+    "gltf",
+    "glb",
+    "godot",
+    "unity",
+    "threejs",
+    "svelte",
+    "react-three-fiber",
+    "cursor",
+    "claude"
+  ],
+  "activationEvents": [
+    "onLanguage:json",
+    "onCommand:clayform.openPreview",
+    "onCommand:clayform.configureMcp",
+    "onCommand:clayform.quickCreate",
+    "onCommand:clayform.doctorMesh"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "clayform.openPreview",
+        "title": "Clayform: Open Live 3D Studio Preview"
+      },
+      {
+        "command": "clayform.configureMcp",
+        "title": "Clayform: Auto-Configure MCP & Agent Rules for This Repo"
+      },
+      {
+        "command": "clayform.quickCreate",
+        "title": "Clayform: Quick Create 3D Asset from Prompt"
+      },
+      {
+        "command": "clayform.doctorMesh",
+        "title": "Clayform: Run Mesh Doctor on .glb / .obj / .stl"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "clayform.openPreview",
+          "when": "resourceFilename =~ /\\.clay\\.json$/",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "clayform.doctorMesh",
+          "when": "resourceExtname == .glb || resourceExtname == .obj || resourceExtname == .stl",
+          "group": "clayform"
+        }
+      ]
+    }
+  }
+}

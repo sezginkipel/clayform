@@ -70,6 +70,54 @@ export {
 export { scanProjectContext, type DetectedFramework, type ProjectScanResult } from './project-scan.js';
 export { createStarterProject, type StarterStack, type StarterProjectOptions, type StarterProjectResult, type StarterFile } from './starter.js';
 export { generateAgentConfigs, type AgentTarget, type ProjectStack, type AgentConfigFile } from './init-agent.js';
+export {
+	evaluateGeoGraph,
+	GEO_GRAPH_PRESETS,
+	type GeoGraph,
+	type GeoNode,
+	type GeoParamDef,
+	type EvaluatedGeoGraph
+} from './geonodes.js';
+export {
+	readStl,
+	exportStl,
+	export3mf,
+	weldTriMesh,
+	inspectExternalMesh,
+	doctorMesh,
+	type MeshDiagnosis,
+	type MeshDoctorOptions,
+	type MeshDoctorResult
+} from './mesh-doctor.js';
+export {
+	buildWorld,
+	sampleWorldHeight,
+	WORLD_PRESETS,
+	type WorldSpec,
+	type WorldPropSpec,
+	type WorldPathSpec,
+	type TerrainPreset,
+	type NavMeshResult,
+	type PathVerification,
+	type BuiltWorld
+} from './world.js';
+export {
+	mixLayeredClip,
+	bakeRigidBodyDestruction,
+	exportStateMachine,
+	type LayeredMixOptions,
+	type PhysicsDestructionOptions,
+	type PhysicsDestructionResult
+} from './anim/nla-physics.js';
+export { sketchToScene, type SketchTo3DOptions, type SketchTo3DResult } from './sketch-to-3d.js';
+export {
+	bakeProceduralMaterial,
+	MATERIAL_RECIPES,
+	type MaterialLayerNode,
+	type MaterialGraphSpec,
+	type ProceduralMaterialMaps
+} from './material-graph.js';
+export { renderViralShowcase, type ViralShowcaseOptions, type ViralShowcaseResult } from './showcase-card.js';
 export { VERSION } from './version.js';
 
 

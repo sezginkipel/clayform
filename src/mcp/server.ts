@@ -498,6 +498,86 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 		}
 	}, (a) => t.scanProjectTool(a));
 
+	server.registerTool('eval_geograph', {
+		title: 'Evaluate a parametric Geometry Nodes graph (clayform-graph/1) into a 3D workspace scene',
+		description:
+			'Run a built-in parametric Geometry Nodes preset (suspension_bridge, spiral_staircase, overgrown_pillar, scifi_corridor, castle_rampart, cable_rack) or custom clayform-graph/1 node graph (catenary cables, climbing ivy, boolean panel grids, radial arrays, spiral stairs) with parameter overrides, save as a critic-checked workspace scene, and return a visual preview.',
+		inputSchema: {
+			id: z.string().describe('target workspace scene id to create/overwrite'),
+			preset: z
+				.enum(['suspension_bridge', 'spiral_staircase', 'overgrown_pillar', 'scifi_corridor', 'castle_rampart', 'cable_rack'])
+				.optional()
+				.describe('built-in Geometry Nodes preset'),
+			graph: z.record(z.string(), z.unknown()).optional().describe('custom clayform-graph/1 JSON document (when preset is omitted)'),
+			params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])).optional().describe('parameter slider overrides (e.g. { "sag": 0.5, "steps": 20 })')
+		}
+	}, (a) => t.evalGeoGraphTool(a));
+
+	server.registerTool('doctor_mesh', {
+		title: 'Universal Mesh Doctor: inspect, repair, optimize, auto-rig & export .glb / .stl / .3mf',
+		description:
+			'Inspect and repair any external .glb, .obj, or .stl file (or existing workspace scene / template): weld vertices, strip degenerate slivers, check watertight 3D print readiness, center X/Z pivot, ground at y=0, decimate to target triangle budget, generate LOD1/LOD2 + Godot/Unity/Unreal colliders, optionally auto-rig static character meshes, and write .glb + .stl + .3mf.',
+		inputSchema: {
+			source: z.string().describe('path to an external .glb / .obj / .stl file, OR a workspace scene / template id'),
+			out_dir: z.string().optional().describe('output directory for repaired .glb, .stl, and .3mf'),
+			target_triangles: z.number().int().min(36).max(500_000).optional().describe('target triangle budget after quadric Meshopt decimation'),
+			target_height: z.number().min(0.05).max(100).optional().describe('normalize Y height in meters (e.g. 1.75 for humanoid)'),
+			engine: z.enum(['godot', 'unity', 'unreal', 'plain']).optional().describe('collider naming convention (default godot)'),
+			auto_rig: z.enum(['biped', 'quadruped', 'vehicle']).optional().describe('optional 1-click auto-rigger for static character/vehicle meshes'),
+			print_scale_mm: z.number().min(1).max(2000).optional().describe('millimeters per meter for .stl / .3mf 3D print files (default 100)')
+		}
+	}, (a) => t.doctorMeshTool(a));
+
+	server.registerTool('build_world', {
+		title: 'Compose a playable 3D terrain world with roads, biome props, walkable NavMesh & Godot/HTML5 export',
+		description:
+			'Build a multi-asset 3D level (clayform-world/1) with heightfield terrain (hills, canyon, island, crater, flat), carved roads/rivers, grounded biome scatter, automatic slope-filtered walkable NavMesh, A* spawn-to-goal path verification, multi-node .glb, Godot 4 .tscn (NavigationRegion3D), and single-file playable HTML5 world.',
+		inputSchema: {
+			preset: z.enum(['fantasy_outpost', 'island_sanctuary']).optional().describe('built-in playable world preset'),
+			spec: z.record(z.string(), z.unknown()).optional().describe('custom clayform-world/1 JSON specification'),
+			dir: z.string().optional().describe('output directory for world.glb, world_navmesh.glb, world.tscn, and world.html')
+		}
+	}, (a) => t.buildWorldTool(a));
+
+	server.registerTool('mix_animations', {
+		title: 'NLA Layered Animation Mixer & Godot/Unity State Machine Generator',
+		description:
+			'Layer an upper-body action clip (e.g. attack, wave) onto a lower-body locomotion clip (e.g. run, walk) with smooth spine feathering, chest breathing, and optional facial expression weights, saving the mixed clip on the workspace scene and optionally emitting a Godot 4 .gd or Unity .cs state-machine script.',
+		inputSchema: {
+			scene: z.string().describe('workspace scene id or template id'),
+			base_clip: z.string().describe('lower-body locomotion clip id or type (e.g. "run" or "walk")'),
+			upper_clip: z.string().describe('upper-body action clip id or type (e.g. "attack" or "wave")'),
+			output_id: z.string().optional().describe('id for the new mixed clip (default "<base>_<upper>_mix")'),
+			upper_weight: z.number().min(0).max(1).optional().describe('upper-body override weight 0..1 (default 1.0)'),
+			engine_script: z.enum(['godot', 'unity']).optional().describe('also emit a ready-to-attach Godot .gd or Unity .cs animation state machine')
+		}
+	}, (a) => t.mixAnimationsTool(a));
+
+	server.registerTool('bake_physics', {
+		title: 'Bake zero-GPU 3D Voronoi rigid-body destruction physics into an animated .glb',
+		description:
+			'Shatter any workspace scene or template into 3..14 solid 3D Voronoi debris chunks, simulate outward blast impulse + gravity + ground bounce + angular tumble, and export a single Khronos-valid animated .glb ("shatter" clip) that plays in any engine or browser without runtime physics.',
+		inputSchema: {
+			scene: z.string().describe('workspace scene id or template id (e.g. "chest", "crate", "modular_wall")'),
+			chunks: z.number().int().min(3).max(14).optional().describe('number of Voronoi debris chunks (default 7)'),
+			blast_speed: z.number().min(0.2).max(20).optional().describe('outward explosion speed in m/s (default 2.6)'),
+			duration: z.number().min(0.5).max(6).optional().describe('baked clip duration in seconds (default 1.8)'),
+			path: z.string().optional().describe('output .glb path')
+		}
+	}, (a) => t.bakePhysicsTool(a));
+
+	server.registerTool('sketch_to_3d', {
+		title: 'Decompose a 2D PNG sketch or silhouette into an editable clayform/1 3D workspace scene ($0 API cost)',
+		description:
+			'Extract foreground silhouette, symmetry, color bands, and limb structure from a 2D PNG concept sketch or icon, fit an editable grounded clayform/1 scene with coordinate-descent IoU refinement, save it into the workspace, and render a visual preview.',
+		inputSchema: {
+			id: z.string().describe('target workspace scene id to create'),
+			image_path: z.string().describe('path to a 2D PNG image with transparent or plain background'),
+			mode: z.enum(['auto', 'stack', 'lathe', 'biped']).optional().describe('reconstruction archetype (default auto)'),
+			height: z.number().min(0.25).max(10).optional().describe('target model height in meters (default 1.4)')
+		}
+	}, (a) => t.sketchTo3DTool(a));
+
 	return { server, tools: t };
 }
 

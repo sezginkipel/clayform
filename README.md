@@ -10,7 +10,7 @@
 
 AI agents fail at 3D when forced to write blind Blender Python scripts or raw vertex buffers. Clayform gives your agent **semantic surface anchors** (`attach: { to: "head", side: "top" }`), **color-coded part-ID vision** (`mode: "parts"`), **automatic repo stack detection** (`scan_project`), and **9 self-healing critics** (`auto_fix`) — so one prompt ships playable **Godot 4 & Unity prefabs**, **1-draw-call multi-tier variant packs**, **8-direction 2.5D pixel-art sprite sheets**, or **interactive Svelte, Next.js & React Three Fiber 3D web heroes** at `$0` API cost.
 
-**[Try Live 3D Studio (No Install) →](https://clayform.sadelabs.site/play)** · **[Docs](https://clayform.sadelabs.site/docs)** · **[~78% Token Savings Benchmark](https://clayform.sadelabs.site/benchmark)** · **[Game Showcase](https://clayform.sadelabs.site/showcase)**
+**[Try Live 3D Studio (No Install) →](https://clayform.sadelabs.site/play)** · **[Free Browser 3D Tools](https://clayform.sadelabs.site/tools)** · **[53 Free 3D Templates](https://clayform.sadelabs.site/templates)** · **[Docs](https://clayform.sadelabs.site/docs)** · **[~78% Token Savings Benchmark](https://clayform.sadelabs.site/benchmark)**
 
 ![Clayform MCP Workflow: 1. Agent Part-ID Vision, 2. Playable Rigged Game Prefabs, 3. 1-Call Multi-Tier Game Variants, 4. 3D Websites & SVG-to-3D](https://raw.githubusercontent.com/sezginkipel/clayform/main/docs/agent-workflows.png)
 
@@ -18,7 +18,7 @@ AI agents fail at 3D when forced to write blind Blender Python scripts or raw ve
 
 ---
 
-## Connect to Your AI Coding Agent in 10 Seconds (38 MCP Tools)
+## Connect to Your AI Coding Agent in 10 Seconds (44 MCP Tools)
 
 ### Auto-Detect Your Repo & Configure All IDEs (Cursor, Claude, VS Code, Windsurf)
 ```bash
@@ -135,6 +135,18 @@ npx -y @s1444/clayform fracture barrel -o ./barrel-damage --chunks 6 --engine go
 # Retarget .bvh MoCap or Mixamo .glb, or bake High-to-Low quad retopo normal maps
 npx -y @s1444/clayform retarget knight dance.bvh -o knight_dance.glb --clip-id dance
 npx -y @s1444/clayform retopo knight -o knight_low.glb --res 36 --high 112 --texture 1024
+
+# Declarative Geometry Nodes, Playable Worlds + NavMesh, Physics Shatter & Universal Mesh Doctor / 3D Print
+npx -y @s1444/clayform geonodes suspension_bridge -o bridge.glb --param sag=1.2
+npx -y @s1444/clayform world fantasy_outpost -o ./outpost-level
+npx -y @s1444/clayform shatter chest -o chest_shatter.glb --chunks 8
+npx -y @s1444/clayform doctor ai_raw_scan.stl -o ./repaired --triangles 4000 --rig biped --3mf
+```
+
+```html
+<!-- Drop an interactive 3D Clayform model onto any webpage with 2 lines of HTML: -->
+<script type="module" src="https://clayform.sadelabs.site/embed.js"></script>
+<clayform-viewer template="knight" clip="walk" height="420px"></clayform-viewer>
 ```
 
 ```ts
@@ -154,12 +166,15 @@ const hero = exportWebComponent(buildScene(scene), {
 
 ---
 
-## MCP Tools (38 Tools)
+## MCP Tools (44 Tools)
 
 | Tool | What it does |
 |---|---|
 | `scan_project` · `create_starter_project` | Auto-detects repo engine/web stack & asset path, or scaffolds a runnable `godot`, `unity`, `r3f`, or `sveltekit` project |
-| `quick_create` · `generate_variants` | One-shot prompt-to-3D (`$0` API cost) and 1-call multi-tier variants + `variants.json` + 1-draw-call shared atlas |
+| `quick_create` · `generate_variants` · `sketch_to_3d` | One-shot prompt-to-3D (`$0` API cost), 1-call multi-tier variants + 1-draw-call shared atlas, and 2D PNG sketch → editable `clayform/1` |
+| `eval_geograph` · `build_world` | Declarative `clayform-graph/1` Geometry Nodes (bridges, spiral stairs, climbing ivy) and playable 3D worlds with A*-verified walkable NavMesh (`_navmesh.glb` + Godot `.tscn`) |
+| `doctor_mesh` | Universal `.glb`/`.obj`/`.stl` Mesh Doctor (weld, center/ground, decimate, LODs, colliders, auto-rig) + physical 3D printing `.stl` & `.3mf` |
+| `mix_animations` · `bake_physics` | Non-Linear Animation (NLA) layered locomotion + action mixer (`run` + `attack`) + Godot/Unity state machines, and rigid-body Voronoi shatter `.glb` baker |
 | `guide` · `list_templates` · `list_parts` · `list_macros` | Scene manual/JSON Schema, 53 verified templates, 19 snap-on library parts, and 7 parametric macros (`building`, `vehicle`, `foliage`, `weapon`, `modular_wall`, `biome_tile`, `ui_3d_icon`) |
 | `new_scene` · `list_scenes` · `get_scene` · `import_scene` | Workspace scene lifecycle & world-space part inspection |
 | `edit` · `auto_fix` · `history` | Atomic edits (`add_part`, `add_macro`, `import_svg`, sculpts, clips, effects, lights, cameras) + automatic critic repair + undo/redo |
