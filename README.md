@@ -18,7 +18,7 @@ AI agents fail at 3D when forced to write blind Blender Python scripts or raw ve
 
 ---
 
-## Connect to Your AI Coding Agent in 10 Seconds (44 MCP Tools)
+## Connect to Your AI Coding Agent in 10 Seconds (50 MCP Tools)
 
 ### Auto-Detect Your Repo & Configure All IDEs (Cursor, Claude, VS Code, Windsurf)
 ```bash
@@ -136,11 +136,19 @@ npx -y @s1444/clayform fracture barrel -o ./barrel-damage --chunks 6 --engine go
 npx -y @s1444/clayform retarget knight dance.bvh -o knight_dance.glb --clip-id dance
 npx -y @s1444/clayform retopo knight -o knight_low.glb --res 36 --high 112 --texture 1024
 
-# Declarative Geometry Nodes, Playable Worlds + NavMesh, Physics Shatter & Universal Mesh Doctor / 3D Print
+# Declarative Geometry Nodes, Playable Worlds/Dungeons + NavMesh, Physics Shatter & Universal Mesh Doctor / 3D Print
 npx -y @s1444/clayform geonodes suspension_bridge -o bridge.glb --param sag=1.2
 npx -y @s1444/clayform world fantasy_outpost -o ./outpost-level
+npx -y @s1444/clayform dungeon crypt --rooms 6 -o ./crypt-dungeon
 npx -y @s1444/clayform shatter chest -o chest_shatter.glb --chunks 8
 npx -y @s1444/clayform doctor ai_raw_scan.stl -o ./repaired --triangles 4000 --rig biped --3mf
+
+# 1-Call Closed-Loop Autopilot, Character Wardrobe, 16-Bit WAV SFX, Apple AR .usdz & Blender 4.x Python
+npx -y @s1444/clayform autopilot knight --target godot --equip iron_helm,knight_sword,kite_shield --nla --sfx -o ./knight-ready
+npx -y @s1444/clayform equip knight --wardrobe -o ./knight-wardrobe
+npx -y @s1444/clayform sfx knight --surface stone -o ./knight-sfx
+npx -y @s1444/clayform usdz chronograph_watch -o watch.usdz
+npx -y @s1444/clayform blender knight -o knight.blender.py
 ```
 
 ```html
@@ -166,13 +174,16 @@ const hero = exportWebComponent(buildScene(scene), {
 
 ---
 
-## MCP Tools (44 Tools)
+## MCP Tools (50 Tools)
 
 | Tool | What it does |
 |---|---|
-| `scan_project` · `create_starter_project` | Auto-detects repo engine/web stack & asset path, or scaffolds a runnable `godot`, `unity`, `r3f`, or `sveltekit` project |
+| `autopilot_asset` · `scan_project` · `create_starter_project` | 1-call closed-loop creation + equipment + self-healing critics + export + SFX + 4-panel proof PNG, repo stack auto-detection, and runnable `godot`/`unity`/`r3f`/`sveltekit` project scaffolding |
 | `quick_create` · `generate_variants` · `sketch_to_3d` | One-shot prompt-to-3D (`$0` API cost), 1-call multi-tier variants + 1-draw-call shared atlas, and 2D PNG sketch → editable `clayform/1` |
-| `eval_geograph` · `build_world` | Declarative `clayform-graph/1` Geometry Nodes (bridges, spiral stairs, climbing ivy) and playable 3D worlds with A*-verified walkable NavMesh (`_navmesh.glb` + Godot `.tscn`) |
+| `equip_character` | Modular character customization: attach 16 weapons, shields, helmets, hats, collision capes & backpacks onto `SOCKET_*` slots, or export multi-class RPG wardrobe kits |
+| `eval_geograph` · `build_world` · `build_dungeon` | Declarative `clayform-graph/1` Geometry Nodes, outdoor heightfield worlds, and constraint-solved indoor 3D modular dungeons — all with A*-verified walkable NavMesh (`_navmesh.glb` + Godot `.tscn`) |
+| `bake_sfx` | Zero-cost 44.1 kHz 16-bit PCM `.wav` game & 3D web SFX synthesizer (12 physical/FM presets) + frame-synced Godot/Unity/WebAudio animation cue sheets |
+| `export_usdz` · `export_blender` | Spec-compliant 64-byte aligned Apple AR / Vision Pro `.usdz` (`UsdPreviewSurface`) and clean editable Blender 4.x Python (`bpy`) scene scripts (`.blender.py`) |
 | `doctor_mesh` | Universal `.glb`/`.obj`/`.stl` Mesh Doctor (weld, center/ground, decimate, LODs, colliders, auto-rig) + physical 3D printing `.stl` & `.3mf` |
 | `mix_animations` · `bake_physics` | Non-Linear Animation (NLA) layered locomotion + action mixer (`run` + `attack`) + Godot/Unity state machines, and rigid-body Voronoi shatter `.glb` baker |
 | `guide` · `list_templates` · `list_parts` · `list_macros` | Scene manual/JSON Schema, 53 verified templates, 19 snap-on library parts, and 7 parametric macros (`building`, `vehicle`, `foliage`, `weapon`, `modular_wall`, `biome_tile`, `ui_3d_icon`) |

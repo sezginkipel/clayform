@@ -578,6 +578,129 @@ export function createServer(workspaceDir?: string): { server: McpServer; tools:
 		}
 	}, (a) => t.sketchTo3DTool(a));
 
+	const EQUIP_IDS = [
+		'iron_helm',
+		'wizard_hat',
+		'cyber_visor',
+		'royal_crown',
+		'knight_sword',
+		'arcane_staff',
+		'plasma_blade',
+		'battle_hammer',
+		'kite_shield',
+		'buckler_shield',
+		'lantern_offhand',
+		'hero_cape',
+		'adventurer_pack',
+		'jetpack',
+		'plate_pauldrons',
+		'utility_belt'
+	] as const;
+
+	server.registerTool('equip_character', {
+		title: 'Modular Character Customization, Weapon/Armor Attachment & RPG Wardrobe Kitbasher',
+		description:
+			'Equip modular weapons, shields, helmets, hats, collision cloth capes, backpacks, jetpacks, and pauldrons onto any workspace character or template (automatically anchored to semantic slots + SOCKET_* nodes), adjust body proportions (balanced, heroic, stout, agile), or export a multi-loadout RPG wardrobe kit (.glb + wardrobe.json + Godot/Unity script).',
+		inputSchema: {
+			scene: z.string().describe('workspace scene id or template id (e.g. "knight", "biped", "robot", "wizard")'),
+			items: z.array(z.enum(EQUIP_IDS)).optional().describe('modular equipment items to attach'),
+			body_build: z.enum(['balanced', 'heroic', 'stout', 'agile']).optional().describe('character proportion preset'),
+			accent_color: z.string().optional().describe('hex color for armor/weapon trim or cape (e.g. "#1c3f94")'),
+			wardrobe_kit: z.boolean().optional().describe('if true, exports a 3-class modular RPG wardrobe kit (.glb + wardrobe.json + engine script)'),
+			engine: z.enum(['godot', 'unity']).optional().describe('engine script format when wardrobe_kit is true (default godot)'),
+			dir: z.string().optional().describe('output folder when wardrobe_kit is true')
+		}
+	}, (a) => t.equipCharacterTool(a));
+
+	server.registerTool('build_dungeon', {
+		title: 'Constraint-Solved Modular 3D Dungeon & Interior Level Architect with Walkable NavMesh',
+		description:
+			'Generate a complete grid-snapped 3D indoor dungeon / sci-fi station / castle keep / tactical arena (clayform-dungeon/1) with guaranteed MST+loop room connectivity, auto-carved doorway arches, KHR_lights_punctual wall torches, props, walkable indoor NavMesh (_navmesh.glb), A* spawn-to-exit path proof, Godot 4 .tscn (NavigationRegion3D + OmniLight3D), and standalone playable HTML5 3D dungeon explorer.',
+		inputSchema: {
+			theme: z.enum(['crypt', 'scifi_station', 'castle_keep', 'cyber_arena']).optional().describe('architectural theme preset (default crypt)'),
+			rooms: z.number().int().min(3).max(12).optional().describe('number of connected rooms (default 5)'),
+			grid_cols: z.number().int().min(14).max(48).optional().describe('grid width in tiles (default 22)'),
+			grid_rows: z.number().int().min(14).max(48).optional().describe('grid depth in tiles (default 22)'),
+			tile_size: z.number().min(1.5).max(5).optional().describe('metric tile step in meters (default 2.4)'),
+			seed: z.number().int().optional().describe('deterministic layout seed'),
+			spec: z.record(z.string(), z.unknown()).optional().describe('optional full clayform-dungeon/1 JSON override'),
+			dir: z.string().optional().describe('output directory for <slug>.glb, <slug>_navmesh.glb, <slug>.tscn, and <slug>.html')
+		}
+	}, (a) => t.buildDungeonTool(a));
+
+	server.registerTool('bake_sfx', {
+		title: 'Synthesize 16-bit .wav Game & 3D Web Audio SFX or Animation-Synced Cue Sheets ($0 API cost)',
+		description:
+			'Procedurally synthesize crisp 44.1 kHz 16-bit PCM .wav sound effects (footstep_stone, footstep_grass, footstep_metal, sword_swing, sword_hit_armor, chest_open, voronoi_shatter, laser_blast, jump_whoosh, coin_pickup, ui_hover_chime, ambient_dungeon_drone) OR inspect a workspace scene/template to bake frame-synced animation audio cues + Godot 4 / Unity / WebAudio trigger scripts.',
+		inputSchema: {
+			preset: z
+				.enum([
+					'footstep_stone',
+					'footstep_grass',
+					'footstep_metal',
+					'sword_swing',
+					'sword_hit_armor',
+					'chest_open',
+					'voronoi_shatter',
+					'laser_blast',
+					'jump_whoosh',
+					'coin_pickup',
+					'ui_hover_chime',
+					'ambient_dungeon_drone'
+				])
+				.optional()
+				.describe('single .wav SFX preset to synthesize'),
+			scene: z.string().optional().describe('workspace scene id or template id to bake a full animation-synced .wav cue sheet + engine scripts'),
+			surface: z.enum(['stone', 'grass', 'metal']).optional().describe('footstep surface material when baking scene cues (default stone)'),
+			pitch: z.number().min(0.4).max(2.5).optional().describe('pitch multiplier (default 1.0)'),
+			duration: z.number().min(0.08).max(6).optional().describe('override duration in seconds'),
+			dir: z.string().optional().describe('output directory or .wav path')
+		}
+	}, (a) => t.bakeSfxTool(a));
+
+	server.registerTool('export_usdz', {
+		title: 'Export 64-Byte Aligned Apple AR Quick Look & Vision Pro .usdz Model',
+		description:
+			'Export any workspace scene or template as a spec-compliant, uncompressed 64-byte aligned Universal Scene Description (.usdz) archive with UsdPreviewSurface PBR materials — ready for iOS Safari <a rel="ar"> Quick Look, visionOS / Apple Vision Pro, and 3D e-commerce.',
+		inputSchema: {
+			scene: z.string().describe('workspace scene id or template id'),
+			triangles: z.number().int().min(200).max(200000).optional().describe('target simplified triangle budget (default 6000)'),
+			path: z.string().optional().describe('output .usdz file path')
+		}
+	}, (a) => t.exportUsdzTool(a));
+
+	server.registerTool('export_blender', {
+		title: 'Export Clean Editable Blender 4.x Python (bpy) Scene Script (.blender.py)',
+		description:
+			'Translate any semantic clayform/1 scene or template into a clean, human-editable Blender 4.x Python script (.blender.py) with named Collections, Principled BSDF PBR materials, Boolean carve modifiers, Bevel modifiers, and punctual lights — enabling seamless AI Agent -> Blender artist handoff.',
+		inputSchema: {
+			scene: z.string().describe('workspace scene id or template id'),
+			clear_existing: z.boolean().optional().describe('reset Blender scene before building collection (default false)'),
+			path: z.string().optional().describe('output .blender.py file path')
+		}
+	}, (a) => t.exportBlenderTool(a));
+
+	server.registerTool('autopilot_asset', {
+		title: '1-Call Autonomous Closed-Loop 3D Asset Director (Create + Equip + Heal + Export + SFX + Proof Card)',
+		description:
+			'Execute the entire closed-loop Clayform pipeline in 1 tool call: create from prompt or template, attach modular armor/weapons, layer NLA run+attack animation, run up to 3 self-healing critic passes, enforce triangle budget, synthesize matched .wav audio cues, write the target bundle (godot, unity, svelte, react, r3f, threlte, html, usdz, blender, or glb), and return a 1200x675 4-panel visual proof card.',
+		inputSchema: {
+			prompt: z.string().optional().describe('natural-language 3D asset description (if not starting from template/scene)'),
+			scene: z.string().optional().describe('existing workspace scene id or template id to start from'),
+			name: z.string().optional().describe('display name for the asset'),
+			target: z
+				.enum(['godot', 'unity', 'svelte', 'react', 'r3f', 'threlte', 'html', 'usdz', 'blender', 'glb'])
+				.optional()
+				.describe('target engine, web framework, AR, or DCC export format (default glb)'),
+			equip: z.array(z.enum(EQUIP_IDS)).optional().describe('optional modular equipment items to attach'),
+			body_build: z.enum(['balanced', 'heroic', 'stout', 'agile']).optional().describe('optional character body proportion preset'),
+			mix_locomotion_attack: z.boolean().optional().describe('layer run + attack into an NLA combat clip (default false)'),
+			include_sfx: z.boolean().optional().describe('synthesize matched 16-bit .wav audio cues + engine script (default false)'),
+			max_triangles: z.number().int().min(300).max(100000).optional().describe('target triangle budget (default 4500)'),
+			dir: z.string().optional().describe('output directory for the exported bundle')
+		}
+	}, (a) => t.autopilotAssetTool(a));
+
 	return { server, tools: t };
 }
 

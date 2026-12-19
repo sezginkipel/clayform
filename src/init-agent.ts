@@ -48,12 +48,13 @@ Always use the **Clayform MCP** tools instead of writing raw vertex buffers or b
 3. **Inspect visually & run self-healing critics**:
    - After every \`edit\`, read the critic output and call \`render\` with \`mode: "parts"\` so every part is color-coded with an ID legend.
    - If critics suggest fixes (\`buried\`, \`too-small\`, \`cloth\`, \`colors-blend\`, \`over-budget\`, \`off-grid\`), call \`auto_fix\`.
-4. **Ship to Games, Worlds, 3D Websites, or 3D Printers in one call**:
+4. **Ship to Games, Dungeons, Worlds, 3D Websites, Apple AR, Blender, or 3D Printers in one call**:
+   - **1-Call Autonomous Autopilot**: Call \`autopilot_asset\` to create, equip, layer NLA \`run\`+\`attack\`, run 3 self-healing critic passes, decimate to triangle budget, synthesize \`.wav\` audio cues, and export Godot/Unity/Svelte/React/USDZ/Blender bundles + a 4-panel proof PNG in a single tool call.
+   - **Modular Character Wardrobe & Equipment**: Call \`equip_character\` to attach swords, shields, staves, helmets, hats, collision capes, backpacks, or pauldrons onto semantic slots (\`SOCKET_*\`) or generate multi-class RPG wardrobe kits.
+   - **Playable 3D Worlds & Modular Indoor Dungeons**: Call \`build_world\` for outdoor heightfield levels or \`build_dungeon\` for grid-exact indoor dungeons (\`crypt\`, \`scifi_station\`, \`castle_keep\`, \`cyber_arena\`) with auto-carved doorway arches, \`KHR_lights_punctual\` torches, verified walkable NavMesh, Godot 4 \`.tscn\`, and playable HTML5 worlds.
+   - **Procedural Game & Web Audio SFX**: Call \`bake_sfx\` to synthesize 44.1 kHz 16-bit \`.wav\` footsteps, weapon swings, armor hits, chest chimes, Voronoi shatter, or frame-synced animation cue sheets.
    - **External Mesh Doctor & 3D Printing**: Call \`doctor_mesh\` on any existing \`.glb\`, \`.obj\`, or \`.stl\` to weld/clean topology, center & ground pivot, decimate triangles, add LODs + colliders, auto-rig characters, and emit \`.glb\`, \`.stl\`, and \`.3mf\`.
-   - **Playable 3D Levels & NavMesh**: Call \`build_world\` to generate heightfield terrain, roads/rivers, grounded biome props, a verified walkable NavMesh (A* spawn-to-goal check), and a Godot 4 \`.tscn\` level or playable HTML5 world.
-   - **Multi-tier variants**: Call \`generate_variants\` (\`shared_atlas: 1024\`) to output 2..8 enemy/loot/theme variants + \`variants.json\` + 1-draw-call shared atlas.
-   - **Games & Animation**: Call \`export_prefab\` (Godot 4 \`.tscn\`+\`.gd\` or Unity \`Controller.cs\`), \`mix_animations\` (NLA upper/lower body layering e.g. \`run\` + \`attack\` + engine state machine), \`bake_physics\` (baked Voronoi rigid-body shatter \`.glb\`), \`bake_spritesheet\`, \`retarget_animation\`, or \`retopo_scene\`.
-   - **3D Websites**: Call \`export_web\` (\`.svelte\`, \`.threlte.svelte\`, \`.tsx\`, \`.r3f.tsx\`, \`.html\`) with \`cursor-follow\`, \`scroll-story\`, and part-anchored \`hotspots\`.
+   - **Multi-tier variants, Engine Prefabs, Web Heroes, Apple AR USDZ & Blender 4.x**: Call \`generate_variants\` (\`shared_atlas: 1024\`), \`export_prefab\`, \`mix_animations\`, \`bake_physics\`, \`bake_spritesheet\`, \`export_web\`, \`export_usdz\` (64-byte aligned Apple AR / Vision Pro \`.usdz\`), or \`export_blender\` (editable Blender 4.x \`.blender.py\` script).
 
 ### Stack-Specific Rules
 ${STACK_NOTES[stack]}`;

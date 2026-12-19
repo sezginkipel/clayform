@@ -318,5 +318,36 @@ Zero-GPU rigid-body Voronoi destruction baker: fractures any workspace scene or 
 
 ## `sketch_to_3d`
 
-`{ png_path, name?, scene_id?, max_parts? }`.
+`{ id, image_path, mode?: "auto" | "stack" | "lathe" | "biped", height? }`.
 Zero-cost 2D PNG silhouette / concept sketch → editable `clayform/1` scene decomposer with bilateral symmetry & biped-leg detection and coordinate-descent IoU refinement.
+
+## `equip_character`
+
+`{ scene, items?: ("iron_helm" | "wizard_hat" | "cyber_visor" | "royal_crown" | "knight_sword" | "arcane_staff" | "plasma_blade" | "battle_hammer" | "kite_shield" | "buckler_shield" | "lantern_offhand" | "hero_cape" | "adventurer_pack" | "jetpack" | "plate_pauldrons" | "utility_belt")[], body_build?: "balanced" | "heroic" | "stout" | "agile", accent_color?, wardrobe_kit?, engine?: "godot" | "unity", dir? }`.
+Attaches modular weapons, shields, helmets, hats, collision cloth capes, backpacks, jetpacks, and pauldrons onto semantic slots (`SOCKET_*`), adjusts character proportions, or exports a multi-loadout RPG wardrobe kit (`wardrobe.json` + Godot 4 `.gd` / Unity `.cs` runtime loadout switcher).
+
+## `build_dungeon`
+
+`{ theme?: "crypt" | "scifi_station" | "castle_keep" | "cyber_arena", rooms?, grid_cols?, grid_rows?, tile_size?, seed?, spec?, dir? }`.
+Constraint-solved 3D modular indoor dungeon & level architect (`clayform-dungeon/1`): guarantees 100% room connectivity via MST + loop corridors, carves doorway lintel arches, places `KHR_lights_punctual` wall torches and props, extracts an indoor walkable NavMesh (`_navmesh.glb`), verifies A* `SPAWN_player` → `TRIGGER_exit` reachability, and exports `.glb`, Godot 4 `.tscn` (`NavigationRegion3D` + `OmniLight3D`), and a standalone playable HTML5 3D explorer.
+
+## `bake_sfx`
+
+`{ preset?: "footstep_stone" | "footstep_grass" | "footstep_metal" | "sword_swing" | "sword_hit_armor" | "chest_open" | "voronoi_shatter" | "laser_blast" | "jump_whoosh" | "coin_pickup" | "ui_hover_chime" | "ambient_dungeon_drone", scene?, surface?: "stone" | "grass" | "metal", pitch?, duration?, dir? }`.
+Synthesizes zero-cost 44.1 kHz 16-bit PCM `.wav` game and 3D web sound effects or inspects a workspace scene/template's animation clips (`walk`, `run`, `attack`, `jump`, `die`) to emit frame-synced `.wav` cues + Godot 4 `AudioStreamPlayer3D` `.gd`, Unity `AnimationEvents` `.cs`, and WebAudio `.js` triggers.
+
+## `export_usdz`
+
+`{ scene, triangles?, path? }`.
+Exports any workspace scene or template as a spec-compliant, uncompressed **64-byte aligned** Universal Scene Description (`.usdz`) archive with `UsdPreviewSurface` PBR materials — ready for Apple iOS Safari `<a rel="ar">` Quick Look, visionOS / Apple Vision Pro, and 3D product pages.
+
+## `export_blender`
+
+`{ scene, clear_existing?, path? }`.
+Translates any semantic `clayform/1` scene or template into a clean, human-editable Blender 4.x Python (`bpy`) scene script (`.blender.py`) with named Collections, Principled BSDF PBR materials, Boolean `carve` modifiers, Bevel modifiers, and punctual lights.
+
+## `autopilot_asset`
+
+`{ prompt?, scene?, name?, target?: "godot" | "unity" | "svelte" | "react" | "r3f" | "threlte" | "html" | "usdz" | "blender" | "glb", equip?, body_build?, mix_locomotion_attack?, include_sfx?, max_triangles?, dir? }`.
+1-call closed-loop autonomous director: scaffolds or loads a scene, equips modular armor/weapons, optionally mixes NLA `run` + `attack`, runs up to 3 self-healing critic passes (`critique` → `extractFixes` → `applyOps`), simplifies to `max_triangles`, synthesizes matched `.wav` audio cues, writes the target engine/web/AR/Blender bundle, and returns a `1200×675` 4-panel visual proof card.
+

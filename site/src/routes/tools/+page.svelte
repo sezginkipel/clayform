@@ -15,22 +15,34 @@
 			desc: 'Inspect and repair any external 3D file in your browser: weld vertices, check watertightness, center & ground pivot at y=0, decimate triangles via Meshopt, add Godot/Unity colliders, auto-rig characters, and export .glb / .stl / .3mf.'
 		},
 		{
+			href: '/tools/dungeon-generator',
+			title: '3D Modular Dungeon & Walkable NavMesh Architect',
+			tag: 'Godot 4 & Level Design',
+			desc: 'Solve connected multi-room 3D dungeons, sci-fi stations, and castle keeps with carved doorway arches, KHR_lights_punctual torches, an A*-verified walkable NavMesh (_navmesh.glb), Godot 4 .tscn, and playable HTML5 export.'
+		},
+		{
 			href: '/tools/sprite-baker',
 			title: '3D to 2.5D Isometric Pixel-Art Sprite Sheet & Normal Map Baker',
 			tag: '2D & Isometric Games',
 			desc: 'Turn rigged 3D characters and props into crisp 4- or 8-direction animated pixel-art sprite sheets paired with a tangent-space 2D normal map (spritesheet_n.png) and Godot 4 SpriteFrames (.tres).'
 		},
 		{
+			href: '/tools/sfx-forge',
+			title: 'Procedural Game & 3D Web Audio SFX Synthesizer (.wav)',
+			tag: 'Audio & Animation Cues',
+			desc: 'Synthesize royalty-free 44.1 kHz 16-bit PCM .wav footsteps, sword clashes, Voronoi shatter impacts, and 3D UI chimes — plus frame-synced Godot 4 / Unity animation audio cue scripts.'
+		},
+		{
 			href: '/play',
-			title: 'Full 3D Agent Studio — Geometry Nodes, Worlds & Physics',
+			title: 'Full 3D Agent Studio — Geometry Nodes, Wardrobe, USDZ & Physics',
 			tag: 'All-in-One Studio',
-			desc: 'Interactive 3D viewport with click-to-select Transform Gizmos, parametric Geometry Nodes sliders (bridges, spiral stairs, climbing ivy), Voronoi rigid-body shatter physics, and 4-panel showcase card export.'
+			desc: 'Interactive 3D viewport with click-to-select part picking, modular character equipment, Geometry Nodes sliders, Voronoi rigid-body shatter physics, Apple AR .usdz, and Blender 4.x .py export.'
 		}
 	];
 
-	const pageTitle = 'Free Online 3D Developer Tools — SVG to 3D, GLB Mesh Doctor & 2.5D Sprite Baker | Clayform';
+	const pageTitle = 'Free Online 3D & Game Dev Tools — SVG to 3D, Mesh Doctor, Dungeon NavMesh, Sprite & SFX Baker | Clayform';
 	const pageDesc =
-		'Zero-login, 100% client-side 3D tools powered by @s1444/clayform/browser: convert 2D SVGs to 3D GLB/STL/React/Svelte, repair & decimate GLB/OBJ/STL meshes, auto-rig characters, and bake 8-direction 2.5D pixel-art sprite sheets.';
+		'Zero-login, 100% client-side 3D tools powered by @s1444/clayform/browser: SVG to 3D, GLB/OBJ/STL Mesh Doctor, 3D Modular Dungeon + NavMesh generator, 2.5D Sprite Baker, and 16-bit WAV Game SFX synthesizer.';
 
 	const jsonLd = JSON.stringify({
 		'@context': 'https://schema.org',

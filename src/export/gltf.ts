@@ -477,6 +477,7 @@ export function exportGlb(b: Build, opts: GlbOptions = {}): GlbResult {
 	levels.forEach((lb, li) => {
 		for (let mi = 0; mi < lb.meshes.length; mi++, k++) {
 			const m = prepared[k].mesh;
+			if (!m.positions.length || !m.indices.length) continue;
 			const mesh = writeMesh(m, atlas?.meshes[first + k], undefined, prepared[k].build);
 			const base = exportName(m.name) + (rig ? '_mesh' : '');
 			const node: Record<string, unknown> = { name: levels.length > 1 ? `${base}_LOD${li}` : base, mesh };

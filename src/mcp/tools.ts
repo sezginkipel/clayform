@@ -58,6 +58,17 @@ import { doctorMesh, export3mf, exportStl } from '../mesh-doctor.js';
 import { buildWorld, WORLD_PRESETS, type WorldSpec } from '../world.js';
 import { bakeRigidBodyDestruction, exportStateMachine, mixLayeredClip } from '../anim/nla-physics.js';
 import { sketchToScene } from '../sketch-to-3d.js';
+import {
+	equipCharacter,
+	generateWardrobeKit,
+	EQUIPMENT_CATALOG,
+	type BodyBuildPreset,
+	type EquipmentItemId
+} from '../character-kit.js';
+import { buildDungeon, DUNGEON_PRESETS, type DungeonSpec, type DungeonTheme } from '../dungeon.js';
+import { bakeClipAudioCueSheet, SFX_PRESETS, synthesizeSfx, type SfxPresetId } from '../sfx.js';
+import { exportBlenderScript, exportUsdz } from '../export/usdz-blender.js';
+import { autopilotAsset, type AutopilotTarget } from '../autopilot.js';
 
 export type Content = { type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string };
 export interface Result {
@@ -1335,6 +1346,243 @@ export class Tools {
 					)
 				]
 			};
+		});
+	}
+
+	equipCharacterTool(args: {
+		scene: string;
+		items?: EquipmentItemId[];
+		body_build?: BodyBuildPreset;
+		accent_color?: string;
+		wardrobe_kit?: boolean;
+		engine?: 'godot' | 'unity';
+		dir?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const baseScene = this.ws.resolveScene(args.scene);
+			if (args.wardrobe_kit) {
+				const kit = await generateWardrobeKit(baseScene, {
+					slug: args.scene,
+					engine: args.engine ?? 'godot'
+				});
+				const outDir = args.dir ? userPath(args.dir) : resolve(this.ws.exportsDir(), `${kit.slug}-wardrobe`);
+				mkdirSync(outDir, { recursive: true });
+				for (const l of kit.loadouts) {
+					writeFileSync(resolve(outDir, l.glbFilename), l.glb);
+					writeFileSync(resolve(outDir, l.sceneFilename), JSON.stringify(l.scene, null, 2) + '\n', 'utf8');
+				}
+				writeFileSync(resolve(outDir, 'wardrobe.json'), JSON.stringify(kit.manifest, null, 2) + '\n', 'utf8');
+				writeFileSync(resolve(outDir, kit.engineScript.filename), kit.engineScript.code, 'utf8');
+				return {
+					content: [
+						text(
+							`exported ${kit.loadouts.length}-loadout modular RPG wardrobe kit → ${outDir}\n` +
+								kit.loadouts.map((l) => `• ${l.name}: ${l.glbFilename} (${l.triangles} tris, items: ${l.items.join(', ')})`).join('\n') +
+								`\n• Manifest & Controller: wardrobe.json, ${kit.engineScript.filename}`
+						)
+					]
+				};
+			}
+
+			const equipped = equipCharacter(baseScene, {
+				items: args.items ?? ['iron_helm', 'knight_sword', 'kite_shield'],
+				bodyBuild: args.body_build ?? 'balanced',
+				accentColor: args.accent_color
+			});
+			const { id } = this.ws.put(args.scene, equipped.scene);
+			const built = await this.ws.buildAsync(id, 52);
+			const sheet = renderSheet(built, { views: ['front', 'three_quarter'], size: 300 });
+			return {
+				content: [
+					png(sheet.png),
+					text(
+						`equipped "${id}" (build: ${equipped.bodyBuild}, sockets: ${equipped.sockets.join(', ') || 'none'})\n` +
+							equipped.equipped.map((e) => `• [${e.slot}] ${EQUIPMENT_CATALOG[e.itemId]?.title ?? e.itemId} → host "${e.hostPart}" (${e.partIds.join(', ')})`).join('\n') +
+							'\n\n' +
+							formatReport(critique(built))
+					)
+				]
+			};
+		});
+	}
+
+	buildDungeonTool(args: {
+		theme?: DungeonTheme;
+		rooms?: number;
+		grid_cols?: number;
+		grid_rows?: number;
+		tile_size?: number;
+		seed?: number;
+		spec?: Record<string, unknown>;
+		dir?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			const theme = args.theme ?? 'crypt';
+			const basePreset = DUNGEON_PRESETS[theme] ?? DUNGEON_PRESETS.crypt;
+			const spec: DungeonSpec = args.spec
+				? (args.spec as unknown as DungeonSpec)
+				: {
+						...basePreset,
+						...(args.rooms !== undefined ? { rooms: args.rooms } : {}),
+						...(args.grid_cols !== undefined ? { gridCols: args.grid_cols } : {}),
+						...(args.grid_rows !== undefined ? { gridRows: args.grid_rows } : {}),
+						...(args.tile_size !== undefined ? { tileSize: args.tile_size } : {}),
+						...(args.seed !== undefined ? { seed: args.seed } : {})
+					};
+			const built = buildDungeon(spec);
+			const slug = spec.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'dungeon';
+			const outDir = args.dir ? userPath(args.dir) : resolve(this.ws.exportsDir(), slug);
+			mkdirSync(outDir, { recursive: true });
+			writeFileSync(resolve(outDir, `${slug}.glb`), built.glb);
+			writeFileSync(resolve(outDir, `${slug}_navmesh.glb`), built.navmeshGlb);
+			writeFileSync(resolve(outDir, `${slug}.tscn`), built.godotTscn, 'utf8');
+			writeFileSync(resolve(outDir, `${slug}.html`), built.playableHtml, 'utf8');
+
+			return {
+				content: [
+					text(
+						`built modular 3D dungeon "${spec.name}" (theme: ${built.theme}) → ${outDir}\n` +
+							`• Layout: ${built.rooms.length} rooms (${built.gridCols}×${built.gridRows} grid @ ${built.tileSize}m), ${built.walkableCells} walkable tiles, ${built.stats.lightCount} KHR_lights_punctual torches, ${built.stats.propCount} props\n` +
+							`• Connectivity: allRoomsConnected=${built.allRoomsConnected} · A* SPAWN_player → TRIGGER_exit: ${built.exitPath.reachable ? `REACHABLE (${built.exitPath.distanceMeters}m)` : 'BLOCKED'}\n` +
+							`• Files: ${slug}.glb, ${slug}_navmesh.glb (${built.stats.navmeshTriangles} tris), ${slug}.tscn (Godot 4 NavigationRegion3D + OmniLight3D), ${slug}.html`
+					)
+				]
+			};
+		});
+	}
+
+	bakeSfxTool(args: {
+		preset?: SfxPresetId;
+		scene?: string;
+		surface?: 'stone' | 'grass' | 'metal';
+		pitch?: number;
+		duration?: number;
+		dir?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			if (args.scene) {
+				const sceneDoc = this.ws.resolveScene(args.scene);
+				const slug = args.scene.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'actor';
+				const sheet = bakeClipAudioCueSheet(sceneDoc, { surface: args.surface });
+				const outDir = args.dir ? userPath(args.dir) : resolve(this.ws.exportsDir(), `${slug}-sfx`);
+				mkdirSync(outDir, { recursive: true });
+				for (const w of sheet.wavFiles) {
+					writeFileSync(resolve(outDir, w.filename), w.wav);
+				}
+				writeFileSync(resolve(outDir, `${slug}_audio_cues.gd`), sheet.godotScript, 'utf8');
+				writeFileSync(resolve(outDir, `${slug}_audio_cues.cs`), sheet.unityScript, 'utf8');
+				writeFileSync(resolve(outDir, `${slug}_audio_cues.js`), sheet.webAudioJs, 'utf8');
+				return {
+					content: [
+						text(
+							`baked ${sheet.wavFiles.length} 16-bit .wav SFX files & ${sheet.cues.length} animation audio cues for "${args.scene}" → ${outDir}\n` +
+								sheet.cues.map((c) => `• [${c.clipId} @ ${c.timeSec}s] ${c.event} → ${c.wavFilename}`).join('\n')
+						)
+					]
+				};
+			}
+
+			const preset = args.preset ?? 'footstep_stone';
+			const sfx = synthesizeSfx(preset, { pitch: args.pitch, duration: args.duration });
+			const outPath = args.dir
+				? userPath(args.dir.endsWith('.wav') ? args.dir : `${args.dir}/${preset}.wav`)
+				: resolve(this.ws.exportsDir(), `${preset}.wav`);
+			mkdirSync(dirname(outPath), { recursive: true });
+			writeFileSync(outPath, sfx.wav);
+			return {
+				content: [
+					text(
+						`synthesized 16-bit PCM WAV "${preset}" (${SFX_PRESETS[preset].title}, ${sfx.duration}s @ ${sfx.sampleRate} Hz, ${(sfx.wav.byteLength / 1024).toFixed(1)} KB) → ${outPath}`
+					)
+				]
+			};
+		});
+	}
+
+	exportUsdzTool(args: { scene: string; triangles?: number; path?: string }): Promise<Result> {
+		return wrap(async () => {
+			const sceneDoc = this.ws.resolveScene(args.scene);
+			const built = await simplifyBuild(await buildSceneAsync(sceneDoc), { triangles: args.triangles ?? 6000 });
+			const usdz = exportUsdz(built, { sceneName: sceneDoc.name });
+			const slug = args.scene.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'model';
+			const outPath = args.path ? userPath(args.path) : resolve(this.ws.exportsDir(), `${slug}.usdz`);
+			mkdirSync(dirname(outPath), { recursive: true });
+			writeFileSync(outPath, usdz);
+			return {
+				content: [
+					text(
+						`exported 64-byte aligned Apple AR Quick Look / Vision Pro USDZ → ${outPath} (${(usdz.byteLength / 1024).toFixed(1)} KB, ${built.stats.triangles.toLocaleString('en')} tris)`
+					)
+				]
+			};
+		});
+	}
+
+	exportBlenderTool(args: { scene: string; clear_existing?: boolean; path?: string }): Promise<Result> {
+		return wrap(async () => {
+			const sceneDoc = this.ws.resolveScene(args.scene);
+			const script = exportBlenderScript(sceneDoc, {
+				collectionName: sceneDoc.name,
+				clearExistingScene: args.clear_existing
+			});
+			const slug = args.scene.toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'model';
+			const outPath = args.path ? userPath(args.path) : resolve(this.ws.exportsDir(), `${slug}.blender.py`);
+			mkdirSync(dirname(outPath), { recursive: true });
+			writeFileSync(outPath, script, 'utf8');
+			return {
+				content: [
+					text(
+						`exported editable Blender 4.x Python (bpy) scene script → ${outPath} (${(script.length / 1024).toFixed(1)} KB, ${sceneDoc.parts.length} parts)`
+					)
+				]
+			};
+		});
+	}
+
+	autopilotAssetTool(args: {
+		prompt?: string;
+		scene?: string;
+		name?: string;
+		target?: AutopilotTarget;
+		equip?: EquipmentItemId[];
+		body_build?: BodyBuildPreset;
+		mix_locomotion_attack?: boolean;
+		include_sfx?: boolean;
+		max_triangles?: number;
+		dir?: string;
+	}): Promise<Result> {
+		return wrap(async () => {
+			let baseScene: SceneDoc | undefined;
+			if (args.scene) {
+				baseScene = this.ws.resolveScene(args.scene);
+			}
+			const res = await autopilotAsset({
+				prompt: args.prompt,
+				scene: baseScene,
+				name: args.name,
+				target: args.target ?? 'glb',
+				equip: args.equip,
+				bodyBuild: args.body_build,
+				mixLocomotionAttack: args.mix_locomotion_attack,
+				includeSfx: args.include_sfx,
+				maxTriangles: args.max_triangles,
+				renderProofCard: true
+			});
+
+			const { id } = this.ws.put(res.audit.slug, res.scene);
+			const outDir = args.dir ? userPath(args.dir) : resolve(this.ws.exportsDir(), `${res.audit.slug}-${res.audit.target}`);
+			mkdirSync(outDir, { recursive: true });
+			for (const f of res.files) {
+				const dst = resolve(outDir, f.filename);
+				mkdirSync(dirname(dst), { recursive: true });
+				if (typeof f.content === 'string') writeFileSync(dst, f.content, 'utf8');
+				else writeFileSync(dst, f.content);
+			}
+
+			const blocks: Content[] = [];
+			if (res.proofCardPng) blocks.push(png(res.proofCardPng));
+			blocks.push(text(`${res.summary}\n  Workspace: "${id}" · Output folder: ${outDir}`));
+			return { content: blocks };
 		});
 	}
 }

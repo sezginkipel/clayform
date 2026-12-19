@@ -11,7 +11,7 @@
 		claude: {
 			label: 'Claude Code',
 			cmd: INSTALL,
-			hint: 'Connects all 38 Clayform MCP tools to Claude Code — zero Blender install, zero API keys.'
+			hint: 'Connects all 50 Clayform MCP tools to Claude Code — zero Blender install, zero API keys.'
 		},
 		cursor: {
 			label: 'Cursor',
@@ -42,12 +42,20 @@
 
 	const AGENT_WORKFLOWS = [
 		{
-			audience: 'Game Dev · Godot 4 & Unity',
-			title: 'Playable Character Prefab + Equipment Sockets',
+			audience: 'Game Dev · 1-Call Autopilot + Audio SFX',
+			title: 'Equipped Character Prefab + Frame-Synced .wav SFX',
 			prompt:
-				'Scan this project with Clayform, build a medieval knight with a sword socket on hand_r and walk + attack clips, fix any critic warnings, and export a playable prefab.',
-			outputs: 'knight.glb · knight.tscn · knight.gd (or Controller.cs) · SOCKET_hand_r',
+				'Run Clayform autopilot_asset for a medieval knight targeting godot with equip: ["iron_helm", "knight_sword", "kite_shield"], mix_locomotion_attack: true, and include_sfx: true.',
+			outputs: 'knight.glb · knight.tscn · knight.gd · sfx/*.wav · knight_audio_cues.gd · proof.png',
 			playHref: '/play?template=knight'
+		},
+		{
+			audience: 'Game Dev · Godot 4 & Level Design',
+			title: 'Connected 3D Modular Dungeon + Walkable NavMesh',
+			prompt:
+				'Use Clayform build_dungeon with theme: "crypt" and rooms: 6 to generate a connected 3D dungeon with carved doorway arches, point lights, walkable NavMesh, and Godot 4 .tscn.',
+			outputs: 'dungeon.glb · dungeon_navmesh.glb · dungeon.tscn (NavigationRegion3D) · dungeon.html',
+			playHref: '/tools/dungeon-generator'
 		},
 		{
 			audience: 'Game Dev · 1-Call Content Scaling',
@@ -66,11 +74,11 @@
 			playHref: '/play?template=dragon'
 		},
 		{
-			audience: '3D Web · SvelteKit, Next.js, R3F & Threlte',
-			title: '2D Brand SVG Logo → Interactive 3D Hero',
+			audience: '3D Web & Apple AR · SvelteKit, Next.js, R3F & Vision Pro',
+			title: '2D SVG Logo → Interactive 3D Web Hero + Apple AR .usdz',
 			prompt:
-				'Extrude our brand SVG logo into a beveled 3D mesh with Clayform import_svg and export a drop-in Svelte 5 (or Next.js) hero component with cursor-follow.',
-			outputs: 'BrandHero.svelte / BrandHero.tsx (<80 KB · prefers-reduced-motion · 0 backend cost)',
+				'Extrude our brand SVG logo into a beveled 3D mesh with Clayform import_svg, export a Svelte 5 (or Next.js) hero with cursor-follow, and export a 64-byte aligned .usdz for iOS Quick Look.',
+			outputs: 'BrandHero.svelte / .tsx (<80 KB) · brand_logo.usdz · brand_logo.blender.py',
 			playHref: '/play?prompt=gold%20lightning%203D%20SaaS%20icon'
 		},
 		{
@@ -80,14 +88,6 @@
 				'Build a robot mascot in Clayform and call export_web with interaction: "scroll-story" and hotspots anchored to head and torso — no manual 3D coordinates.',
 			outputs: 'RobotHero.tsx / .svelte with 360° scroll keyframes + projected HTML callout pins',
 			playHref: '/play?template=robot'
-		},
-		{
-			audience: 'Game & Web · MoCap + Destructibles',
-			title: 'Retarget .bvh / Mixamo MoCap & Voronoi Destruction',
-			prompt:
-				'Retarget combo.bvh onto robot with retarget_animation (anti-foot-slide stride scaling), and generate intact, damaged, and Voronoi-shattered barrel props with fracture_scene.',
-			outputs: 'robot_combo.glb · barrel_intact.glb · barrel_damaged.glb · barrel_destroyed.glb',
-			playHref: '/play?template=barrel'
 		}
 	];
 
@@ -183,7 +183,7 @@
 
 <main id="main">
 	<section class="lead">
-		<p class="eyebrow">Open source · v{VERSION} · 44 MCP Tools · Geometry Nodes · World + NavMesh · Mesh Doctor · $0 API Cost</p>
+		<p class="eyebrow">Open source · v{VERSION} · 50 MCP Tools · Autopilot · Modular Dungeons &amp; Worlds · Mesh Doctor · USDZ &amp; WAV SFX</p>
 		<h1>Your AI coding agent can now build, rig, animate, and ship 3D — straight into your game or website.</h1>
 		<p class="sub">
 			AI agents fail at 3D when forced to write blind Blender Python scripts or raw vertex math. Clayform gives your agent
@@ -287,7 +287,7 @@
 	<section class="recipes-section" aria-labelledby="recipes-title">
 		<div class="strip-head">
 			<h2 id="recipes-title">What you ask your agent → what lands in your repo</h2>
-			<a href="/docs/mcp-tools">All 44 MCP tools →</a>
+			<a href="/docs/mcp-tools">All 50 MCP tools →</a>
 		</div>
 		<p class="section-lead">
 			Copy any prompt below into <strong>Claude Code</strong>, <strong>Cursor</strong>, <strong>VS Code Copilot</strong>, or

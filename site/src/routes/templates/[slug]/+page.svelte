@@ -2,9 +2,11 @@
 	import {
 		buildScene,
 		export3mf,
+		exportBlenderScript,
 		exportGlb,
 		exportPrefab,
 		exportStl,
+		exportUsdz,
 		exportWebComponent
 	} from '../../../../../src/browser.js';
 	import { SITE_URL } from '$lib/meta';
@@ -29,11 +31,19 @@
 		setTimeout(() => URL.revokeObjectURL(url), 1200);
 	}
 
-	function downloadFormat(kind: 'glb' | 'stl' | '3mf' | 'godot' | 'unity' | 'svelte' | 'react' | 'json') {
+	function downloadFormat(
+		kind: 'glb' | 'usdz' | 'blender' | 'stl' | '3mf' | 'godot' | 'unity' | 'svelte' | 'react' | 'json'
+	) {
 		const tpl = data.template;
 		if (kind === 'json') {
 			downloadBytes(new TextEncoder().encode(tpl.jsonStr), `${tpl.id}.clay.json`, 'application/json');
 			flash(`Downloaded ${tpl.id}.clay.json`);
+			return;
+		}
+		if (kind === 'blender') {
+			const py = exportBlenderScript(tpl.scene, { collectionName: tpl.title });
+			downloadBytes(new TextEncoder().encode(py), `${tpl.id}.blender.py`, 'text/x-python;charset=utf-8');
+			flash(`Downloaded editable Blender 4.x script ${tpl.id}.blender.py`);
 			return;
 		}
 		const b = buildScene(tpl.scene, { resolution: 64 });
@@ -41,6 +51,10 @@
 			const glb = exportGlb(b, { collision: 'parts', naming: 'godot', rig: true }).glb;
 			downloadBytes(glb, `${tpl.id}.glb`, 'model/gltf-binary');
 			flash(`Downloaded ${tpl.id}.glb (${(glb.byteLength / 1024).toFixed(1)} KB)`);
+		} else if (kind === 'usdz') {
+			const usdz = exportUsdz(b, { sceneName: tpl.title });
+			downloadBytes(usdz, `${tpl.id}.usdz`, 'model/vnd.usdz+zip');
+			flash(`Downloaded Apple AR / Vision Pro ${tpl.id}.usdz`);
 		} else if (kind === 'stl') {
 			const stl = exportStl(b, { scaleMm: 100, name: tpl.title });
 			downloadBytes(stl, `${tpl.id}.stl`, 'model/stl');
@@ -75,17 +89,17 @@
 	}
 
 	const pageTitle = $derived(
-		`${data.template.title} (${data.template.id}) — Free 3D GLB, Godot, Unity, STL & React/Svelte Model | Clayform`
+		`${data.template.title} (${data.template.id}) — Free 3D GLB, USDZ, Godot, Unity, STL & React/Svelte Model | Clayform`
 	);
 	const pageDesc = $derived(
-		`Download ${data.template.title}: ${data.template.description} Free open-source 3D .glb, .stl/.3mf 3D print, Godot 4 .tscn prefab, Unity C#, Svelte 5 & React Three Fiber hero.`
+		`Download ${data.template.title}: ${data.template.description} Free open-source 3D .glb, Apple AR .usdz, Blender 4.x .py, .stl/.3mf 3D print, Godot 4 .tscn prefab, Unity C#, Svelte 5 & React Three Fiber hero.`
 	);
 	const embedSnippet = $derived(
 		`<script type="module" src="${SITE_URL}/embed.js"><` +
 			`/script>\n<clayform-viewer template="${data.template.id}" height="380"></clayform-viewer>`
 	);
 	const agentPrompt = $derived(
-		`Using Clayform MCP, create a new scene from template "${data.template.id}", customize its colors and attachments, generate 4 rarity variants with generate_variants, and export it for my project.`
+		`Using Clayform MCP, run autopilot_asset from template "${data.template.id}", customize its equipment and colors, generate 4 rarity variants with generate_variants, and export it for my project.`
 	);
 	const jsonLd = $derived(
 		JSON.stringify({
@@ -95,7 +109,7 @@
 			description: data.template.description,
 			url: `${SITE_URL}/templates/${data.template.id}`,
 			license: 'https://www.apache.org/licenses/LICENSE-2.0',
-			encodingFormat: ['model/gltf-binary', 'model/stl', 'model/3mf', 'application/json'],
+			encodingFormat: ['model/gltf-binary', 'model/vnd.usdz+zip', 'model/stl', 'model/3mf', 'application/json'],
 			keywords: data.template.tags.join(', ')
 		})
 	);
@@ -161,10 +175,13 @@
 				</div>
 			</dl>
 
-			<h2>One-Click Free Downloads (Built in Browser)</h2>
+			<h2>One-Click Free Downloads (10 Formats Built in Browser)</h2>
 			<div class="dl-grid">
 				<button type="button" class="btn primary" data-agent-action="dl-glb" onclick={() => downloadFormat('glb')}>
 					Download .glb (glTF 2.0)
+				</button>
+				<button type="button" class="btn" data-agent-action="dl-usdz" onclick={() => downloadFormat('usdz')}>
+					Apple AR / Vision Pro (.usdz)
 				</button>
 				<button type="button" class="btn" data-agent-action="dl-godot" onclick={() => downloadFormat('godot')}>
 					Godot 4 Prefab (.tscn + .gd)
@@ -177,6 +194,9 @@
 				</button>
 				<button type="button" class="btn" data-agent-action="dl-react" onclick={() => downloadFormat('react')}>
 					React / Next.js Hero (.tsx)
+				</button>
+				<button type="button" class="btn" data-agent-action="dl-blender" onclick={() => downloadFormat('blender')}>
+					Blender 4.x Script (.blender.py)
 				</button>
 				<button type="button" class="btn" data-agent-action="dl-stl" onclick={() => downloadFormat('stl')}>
 					3D Print (.stl)

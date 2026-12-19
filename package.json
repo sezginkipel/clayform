@@ -1,7 +1,7 @@
 {
   "name": "@s1444/clayform",
-  "version": "0.22.0",
-  "description": "The 3D engine & MCP server built for AI coding agents: Geometry Nodes, World & NavMesh composer, Mesh Doctor (.glb/.obj/.stl/.3mf), Godot/Unity prefabs, NLA & physics baking, and Svelte/Next.js/R3F 3D web heroes.",
+  "version": "0.23.0",
+  "description": "The 3D engine & 50-tool MCP server built for AI coding agents: Autopilot Director, Modular Dungeons & Worlds + NavMesh, Character Wardrobe Kitbasher, Geometry Nodes, Mesh Doctor (.glb/.usdz/.stl/.3mf), Procedural Audio SFX, and Godot/Unity/Web 3D.",
   "license": "Apache-2.0",
   "author": "Sezgin Kipel <sezginkipel@gmail.com>",
   "type": "module",

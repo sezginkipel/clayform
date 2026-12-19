@@ -978,19 +978,181 @@ async function main() {
 			console.log(`wrote 1200×675 4-panel showcase card → ${out}`);
 			return;
 		}
+		case 'equip': {
+			const { equipCharacter, generateWardrobeKit, EQUIPMENT_CATALOG } = await import('./character-kit.js');
+			const { mkdirSync } = await import('node:fs');
+			const { join } = await import('node:path');
+			if (!pos[0] || pos[0] === 'list') {
+				for (const item of Object.values(EQUIPMENT_CATALOG)) {
+					console.log(`${item.id} [${item.slot}] — ${item.title}`);
+				}
+				return;
+			}
+			const sceneDoc = loadSceneSoft(pos[0]);
+			if (flags.has('wardrobe')) {
+				const kit = await generateWardrobeKit(sceneDoc, {
+					slug: stem(pos[0]),
+					engine: (flags.get('engine') as any) ?? 'godot'
+				});
+				const dir = flags.get('out') ?? `./${kit.slug}-wardrobe`;
+				mkdirSync(dir, { recursive: true });
+				for (const l of kit.loadouts) {
+					writeFileSync(join(dir, l.glbFilename), l.glb);
+					writeFileSync(join(dir, l.sceneFilename), JSON.stringify(l.scene, null, 2) + '\n', 'utf8');
+				}
+				writeFileSync(join(dir, 'wardrobe.json'), JSON.stringify(kit.manifest, null, 2) + '\n', 'utf8');
+				writeFileSync(join(dir, kit.engineScript.filename), kit.engineScript.code, 'utf8');
+				console.log(`exported ${kit.loadouts.length}-loadout wardrobe kit → ${dir}/`);
+				return;
+			}
+			const items = (flags.get('items') ?? 'iron_helm,knight_sword,kite_shield')
+				.split(',')
+				.map((s) => s.trim())
+				.filter(Boolean) as any;
+			const eq = equipCharacter(sceneDoc, {
+				items,
+				bodyBuild: (flags.get('build') as any) ?? 'balanced',
+				accentColor: flags.get('accent')
+			});
+			const out = flags.get('out') ?? `${stem(pos[0])}_equipped.glb`;
+			if (out.endsWith('.json')) {
+				writeFileSync(out, JSON.stringify(eq.scene, null, 2) + '\n', 'utf8');
+			} else {
+				const b = await simplifyBuild(await buildSceneAsync(eq.scene));
+				writeFileSync(out, exportGlb(b, { rig: true }).glb);
+			}
+			console.log(`equipped ${eq.equipped.length} modular items (sockets: ${eq.sockets.join(', ')}) → ${out}`);
+			return;
+		}
+		case 'dungeon': {
+			const { buildDungeon, DUNGEON_PRESETS } = await import('./dungeon.js');
+			const { mkdirSync } = await import('node:fs');
+			const { join } = await import('node:path');
+			const target = (pos[0] ?? flags.get('theme') ?? 'crypt') as keyof typeof DUNGEON_PRESETS;
+			const baseSpec = DUNGEON_PRESETS[target] ?? DUNGEON_PRESETS.crypt;
+			const spec = {
+				...baseSpec,
+				...(flags.has('rooms') ? { rooms: Number(flags.get('rooms')) } : {}),
+				...(flags.has('seed') ? { seed: Number(flags.get('seed')) } : {})
+			};
+			const built = buildDungeon(spec);
+			const slug = spec.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'dungeon';
+			const dir = flags.get('out') ?? `./${slug}`;
+			mkdirSync(dir, { recursive: true });
+			writeFileSync(join(dir, `${slug}.glb`), built.glb);
+			writeFileSync(join(dir, `${slug}_navmesh.glb`), built.navmeshGlb);
+			writeFileSync(join(dir, `${slug}.tscn`), built.godotTscn, 'utf8');
+			writeFileSync(join(dir, `${slug}.html`), built.playableHtml, 'utf8');
+			console.log(`built modular 3D dungeon "${spec.name}" (${built.rooms.length} rooms, A* ${built.exitPath.distanceMeters}m) → ${dir}/`);
+			return;
+		}
+		case 'sfx': {
+			const { synthesizeSfx, bakeClipAudioCueSheet, SFX_PRESETS } = await import('./sfx.js');
+			const { mkdirSync } = await import('node:fs');
+			const { join } = await import('node:path');
+			const target = pos[0] ?? 'list';
+			if (target === 'list') {
+				for (const p of Object.values(SFX_PRESETS)) {
+					console.log(`${p.id} (${p.defaultDuration}s) — ${p.title}: ${p.description}`);
+				}
+				return;
+			}
+			if (target in SFX_PRESETS) {
+				const sfx = synthesizeSfx(target as any, {
+					pitch: flags.has('pitch') ? Number(flags.get('pitch')) : undefined,
+					duration: flags.has('duration') ? Number(flags.get('duration')) : undefined
+				});
+				const out = flags.get('out') ?? `${target}.wav`;
+				writeFileSync(out, sfx.wav);
+				console.log(`synthesized 16-bit PCM WAV ${out} (${sfx.duration}s @ ${sfx.sampleRate} Hz)`);
+				return;
+			}
+			const sceneDoc = loadSceneSoft(target);
+			const sheet = bakeClipAudioCueSheet(sceneDoc, { surface: (flags.get('surface') as any) ?? 'stone' });
+			const dir = flags.get('out') ?? `./${stem(target)}-sfx`;
+			mkdirSync(dir, { recursive: true });
+			for (const w of sheet.wavFiles) writeFileSync(join(dir, w.filename), w.wav);
+			writeFileSync(join(dir, `${stem(target)}_audio_cues.gd`), sheet.godotScript, 'utf8');
+			writeFileSync(join(dir, `${stem(target)}_audio_cues.cs`), sheet.unityScript, 'utf8');
+			writeFileSync(join(dir, `${stem(target)}_audio_cues.js`), sheet.webAudioJs, 'utf8');
+			console.log(`baked ${sheet.wavFiles.length} .wav files & ${sheet.cues.length} animation cues → ${dir}/`);
+			return;
+		}
+		case 'usdz': {
+			const { exportUsdz } = await import('./export/usdz-blender.js');
+			if (!pos[0]) die('usage: clayform usdz <scene|template> [-o model.usdz] [--triangles 6000]');
+			const sceneDoc = loadSceneSoft(pos[0]);
+			const b = await simplifyBuild(await buildSceneAsync(sceneDoc), {
+				triangles: flags.has('triangles') ? Number(flags.get('triangles')) : 6000
+			});
+			const usdz = exportUsdz(b, { sceneName: sceneDoc.name });
+			const out = flags.get('out') ?? `${stem(pos[0])}.usdz`;
+			writeFileSync(out, usdz);
+			console.log(`wrote 64-byte aligned Apple AR / Vision Pro USDZ → ${out} (${(usdz.byteLength / 1024).toFixed(1)} KB)`);
+			return;
+		}
+		case 'blender': {
+			const { exportBlenderScript } = await import('./export/usdz-blender.js');
+			if (!pos[0]) die('usage: clayform blender <scene|template> [-o model.blender.py] [--clear]');
+			const sceneDoc = loadSceneSoft(pos[0]);
+			const py = exportBlenderScript(sceneDoc, {
+				collectionName: sceneDoc.name,
+				clearExistingScene: flags.has('clear')
+			});
+			const out = flags.get('out') ?? `${stem(pos[0])}.blender.py`;
+			writeFileSync(out, py, 'utf8');
+			console.log(`wrote editable Blender 4.x Python scene script → ${out}`);
+			return;
+		}
+		case 'autopilot': {
+			const { autopilotAsset } = await import('./autopilot.js');
+			const { mkdirSync } = await import('node:fs');
+			const { dirname, join } = await import('node:path');
+			const promptOrTpl = pos.join(' ').trim();
+			if (!promptOrTpl) die('usage: clayform autopilot "<prompt|template>" [--target godot|unity|svelte|react|usdz|blender|glb] [--equip iron_helm,knight_sword] [--sfx] [-o ./out]');
+			const isTpl = TEMPLATES.some((t) => t.id === promptOrTpl);
+			const equip = flags.get('equip')?.split(',').map((s) => s.trim()).filter(Boolean) as any;
+			const res = await autopilotAsset({
+				template: isTpl ? promptOrTpl : undefined,
+				prompt: isTpl ? undefined : promptOrTpl,
+				target: (flags.get('target') as any) ?? 'godot',
+				equip,
+				mixLocomotionAttack: flags.has('nla'),
+				includeSfx: flags.has('sfx'),
+				maxTriangles: flags.has('triangles') ? Number(flags.get('triangles')) : 4500
+			});
+			const dir = flags.get('out') ?? `./${res.audit.slug}-${res.audit.target}`;
+			mkdirSync(dir, { recursive: true });
+			for (const f of res.files) {
+				const dst = join(dir, f.filename);
+				mkdirSync(dirname(dst), { recursive: true });
+				if (typeof f.content === 'string') writeFileSync(dst, f.content, 'utf8');
+				else writeFileSync(dst, f.content);
+			}
+			console.log(res.summary);
+			console.log(`wrote bundle → ${dir}/`);
+			return;
+		}
 		case '--version':
 		case '-v':
 		case 'version':
 			console.log(VERSION);
 			return;
 		default:
-			console.log(`clayform ${VERSION} — agent-native 3D workshop & MCP server for games and websites
+			console.log(`clayform ${VERSION} — agent-native 3D workshop & 50-tool MCP server for games and websites
 
   clayform mcp [--workspace dir]        start the MCP server (stdio) for Claude Code, Cursor, VS Code, Windsurf
   clayform init-agent [--target cursor|claude|vscode|windsurf|all] [--stack godot|unity|unreal|sveltekit|nextjs|threejs]
                                         auto-detects your repo stack and writes MCP + agent rule files
   clayform scan [dir]                   detect repo engine/framework and print recommended 3D export recipe
+  clayform autopilot "<prompt|template>" [--target godot|unity|svelte|react|usdz|blender|glb] [--equip ...] [--sfx] [-o dir]
+                                        1-call closed-loop creation + self-healing critics + export + 4-panel proof card
   clayform create "<prompt>" [-o out.glb|out.clay.json] [--preview out.png]   instant zero-cost prompt-to-3D asset
+  clayform equip <scene|template|list> [--items iron_helm,knight_sword,kite_shield] [--wardrobe] [-o out.glb]
+  clayform dungeon [crypt|scifi_station|castle_keep|cyber_arena] [--rooms 6] [-o dir]   modular 3D dungeon + NavMesh
+  clayform sfx <list|preset|scene> [-o out.wav|dir] [--surface stone|grass|metal]       16-bit WAV SFX & animation cues
+  clayform usdz <scene|template> [-o out.usdz]                                          64-byte aligned Apple AR / Vision Pro
+  clayform blender <scene|template> [-o out.blender.py]                                 editable Blender 4.x Python script
   clayform geonodes [list|<preset|graph.json>] [-o out.glb|out.clay.json] [--params '{"sag":0.5}']   Geometry Nodes graph
   clayform doctor <file.glb|.obj|.stl|template> [-o dir] [--triangles N] [--autorig biped]           repair + LODs + .stl/.3mf
   clayform world [fantasy_outpost|island_sanctuary|<world.json>] [-o dir]                            terrain + walkable NavMesh + Godot .tscn

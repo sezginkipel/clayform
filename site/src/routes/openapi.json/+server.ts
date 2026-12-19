@@ -9,7 +9,7 @@ export const GET = () => {
 			title: `${SITE_NAME} Agent & Web 3D API`,
 			version: VERSION,
 			description:
-				'Stateless REST and MCP JSON-RPC 2.0 endpoint for Clayform: list 47 verified 3D templates, expand 7 parametric macros, convert 2D SVGs to 3D scenes, validate/critique clayform/1 JSON scenes (including physical glTF PBR, weathering, fur, cloth collision, spline arrays, shrinkwrap, lights & cameras), quad-retopologize meshes (retopo_scene), retarget external .bvh MoCap clips (retarget_bvh), export Godot 4 / Unity prefabs, and generate Svelte 5, Threlte, React, R3F, or HTML 3D hero components.',
+				'Stateless REST and MCP JSON-RPC 2.0 Edge endpoint for Clayform (50 local stdio MCP tools / Edge Web & Game 3D toolkit): list 53 verified 3D templates, run closed-loop prompt-to-3D (quick_create), evaluate Geometry Nodes (eval_geograph), equip modular character armor/weapons (equip_character), solve connected 3D dungeons (build_dungeon), synthesize procedural 16-bit WAV audio cues, export Apple AR .usdz & Blender 4.x .blender.py scripts, export Godot 4 / Unity prefabs, and generate Svelte 5, Threlte, React, R3F, or HTML 3D hero components.',
 			license: {
 				name: 'Apache-2.0',
 				url: 'https://www.apache.org/licenses/LICENSE-2.0'
@@ -17,6 +17,18 @@ export const GET = () => {
 		},
 		servers: [{ url: SITE_URL, description: 'Production Edge Worker' }],
 		paths: {
+			'/.well-known/agent.json': {
+				get: {
+					operationId: 'getA2AAgentCard',
+					summary: 'Return A2A Agent Discovery Card with capabilities, skills, and MCP instructions',
+					responses: {
+						'200': {
+							description: 'A2A Agent Card JSON',
+							content: { 'application/json': { schema: { type: 'object' } } }
+						}
+					}
+				}
+			},
 			'/api/agent': {
 				get: {
 					operationId: 'getAgentManifest',

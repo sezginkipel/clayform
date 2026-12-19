@@ -1,16 +1,22 @@
 import type { RequestHandler } from './$types';
 import {
 	applyOps,
+	buildDungeon,
 	buildScene,
 	createStarterProject,
 	critique,
+	DUNGEON_PRESETS,
 	emptyScene,
+	equipCharacter,
+	evaluateGeoGraph,
 	expandMacro,
+	exportBlenderScript,
 	exportPrefab,
 	exportQuadObj,
 	exportWebComponent,
 	extractFixes,
 	generateVariants,
+	GEO_GRAPH_PRESETS,
 	getTemplate,
 	LIBRARY,
 	MACROS,
@@ -22,6 +28,8 @@ import {
 	svgToParts,
 	TEMPLATES,
 	VERSION,
+	type DungeonTheme,
+	type EquipmentItemId,
 	type MacroKind,
 	type PrefabEngine,
 	type PrefabKind,
@@ -203,6 +211,59 @@ const MCP_TOOLS = [
 				stack: { type: 'string', enum: ['godot', 'unity', 'r3f', 'sveltekit'] },
 				template: { type: 'string' },
 				project_name: { type: 'string' }
+			}
+		}
+	},
+	{
+		name: 'eval_geograph',
+		description:
+			'Evaluate a declarative Geometry Nodes preset (suspension_bridge, spiral_staircase, overgrown_pillar, scifi_corridor, castle_rampart, cable_rack) into a clayform/1 scene.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				preset: {
+					type: 'string',
+					enum: ['suspension_bridge', 'spiral_staircase', 'overgrown_pillar', 'scifi_corridor', 'castle_rampart', 'cable_rack']
+				},
+				params: { type: 'object' }
+			}
+		}
+	},
+	{
+		name: 'equip_character',
+		description:
+			'Equip modular weapons, shields, helmets, hats, collision capes, backpacks, or pauldrons onto any template or scene with SOCKET_* tags.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				template: { type: 'string' },
+				scene: { type: 'object' },
+				items: { type: 'array', items: { type: 'string' } },
+				body_build: { type: 'string', enum: ['balanced', 'heroic', 'stout', 'agile'] }
+			}
+		}
+	},
+	{
+		name: 'build_dungeon',
+		description:
+			'Solve a connected 3D modular indoor dungeon (crypt, scifi_station, castle_keep, cyber_arena) with A* spawn-to-exit path proof and Godot 4 .tscn.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				theme: { type: 'string', enum: ['crypt', 'scifi_station', 'castle_keep', 'cyber_arena'] },
+				rooms: { type: 'number' },
+				seed: { type: 'number' }
+			}
+		}
+	},
+	{
+		name: 'export_blender',
+		description: 'Translate any clayform/1 scene or template into an editable Blender 4.x Python (bpy) scene script.',
+		inputSchema: {
+			type: 'object',
+			properties: {
+				template: { type: 'string' },
+				scene: { type: 'object' }
 			}
 		}
 	}
@@ -451,6 +512,79 @@ async function executeAction(name: string, args: Record<string, any> = {}): Prom
 				}))
 			};
 		}
+		case 'eval_geograph': {
+			const presetKey = typeof args.preset === 'string' ? args.preset : 'suspension_bridge';
+			const graph = GEO_GRAPH_PRESETS[presetKey] ?? GEO_GRAPH_PRESETS.suspension_bridge;
+			const evaluated = evaluateGeoGraph(graph, (args.params as Record<string, number | string | boolean>) ?? {});
+			return {
+				preset: presetKey,
+				nodeCount: evaluated.nodeCount,
+				partCount: evaluated.scene.parts.length,
+				scene: evaluated.scene
+			};
+		}
+		case 'equip_character': {
+			let targetScene;
+			if (typeof args.template === 'string') {
+				const tpl = getTemplate(args.template);
+				if (!tpl) throw new Error(`Unknown template "${args.template}"`);
+				targetScene = tpl.scene;
+			} else if (args.scene) {
+				const parsed = parseScene(args.scene);
+				if (!parsed.ok) throw new Error(parsed.error);
+				targetScene = parsed.scene;
+			} else {
+				targetScene = getTemplate('knight')!.scene;
+			}
+			const eq = equipCharacter(targetScene, {
+				items: Array.isArray(args.items) ? (args.items as EquipmentItemId[]) : ['iron_helm', 'knight_sword', 'kite_shield'],
+				bodyBuild: (args.body_build as any) ?? 'balanced'
+			});
+			return {
+				bodyBuild: eq.bodyBuild,
+				sockets: eq.sockets,
+				equipped: eq.equipped,
+				scene: eq.scene
+			};
+		}
+		case 'build_dungeon': {
+			const theme = (args.theme as DungeonTheme) ?? 'crypt';
+			const baseSpec = DUNGEON_PRESETS[theme] ?? DUNGEON_PRESETS.crypt;
+			const built = buildDungeon({
+				...baseSpec,
+				...(typeof args.rooms === 'number' ? { rooms: args.rooms } : {}),
+				...(typeof args.seed === 'number' ? { seed: args.seed } : {})
+			});
+			return {
+				theme: built.theme,
+				rooms: built.rooms,
+				walkableCells: built.walkableCells,
+				allRoomsConnected: built.allRoomsConnected,
+				exitPath: built.exitPath,
+				stats: built.stats,
+				godotTscn: built.godotTscn
+			};
+		}
+		case 'export_blender': {
+			let targetScene;
+			if (typeof args.template === 'string') {
+				const tpl = getTemplate(args.template);
+				if (!tpl) throw new Error(`Unknown template "${args.template}"`);
+				targetScene = tpl.scene;
+			} else if (args.scene) {
+				const parsed = parseScene(args.scene);
+				if (!parsed.ok) throw new Error(parsed.error);
+				targetScene = parsed.scene;
+			} else {
+				targetScene = getTemplate('knight')!.scene;
+			}
+			const script = exportBlenderScript(targetScene);
+			return {
+				name: targetScene.name,
+				bytes: script.length,
+				blenderPythonScript: script
+			};
+		}
 		default:
 			throw new Error(`Unknown action/tool "${name}". Available: ${MCP_TOOLS.map((t) => t.name).join(', ')}`);
 	}
@@ -464,19 +598,22 @@ export const GET: RequestHandler = async () => {
 			{
 				name: SITE_NAME,
 				version: VERSION,
-				protocol: ['rest', 'mcp-jsonrpc-2.0'],
+				protocol: ['rest', 'mcp-jsonrpc-2.0', 'a2a-0.3.0'],
 				installLocalMcp: INSTALL,
 				npm: NPM,
 				repository: REPO,
 				browserSdk: '@s1444/clayform/browser',
 				studioSdk: '@s1444/clayform/studio',
 				endpoints: {
+					agentCard: `${SITE_URL}/.well-known/agent.json`,
 					agent: `${SITE_URL}/api/agent`,
 					openapi: `${SITE_URL}/openapi.json`,
 					llms: `${SITE_URL}/llms.txt`,
 					llmsFull: `${SITE_URL}/llms-full.txt`,
 					playground: `${SITE_URL}/play`,
 					tools: `${SITE_URL}/tools`,
+					dungeonGenerator: `${SITE_URL}/tools/dungeon-generator`,
+					sfxForge: `${SITE_URL}/tools/sfx-forge`,
 					templates: `${SITE_URL}/templates`,
 					embedScript: `${SITE_URL}/embed.js`,
 					benchmarks: `${SITE_URL}/benchmark`
@@ -485,7 +622,7 @@ export const GET: RequestHandler = async () => {
 					templates: TEMPLATES.length,
 					libraryParts: LIBRARY.length,
 					macros: MACROS.length,
-					localMcpTools: 44
+					localMcpTools: 50
 				},
 				tools: MCP_TOOLS
 			},

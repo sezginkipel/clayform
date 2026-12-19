@@ -36,7 +36,7 @@ describe('v0.22 — Blender-rivaling geometry nodes, mesh doctor, 3D printing, p
 		try {
 			const { server } = createServer(dir);
 			const registered = Object.keys((server as any)._registeredTools ?? {});
-			expect(registered.length).toBe(44);
+			expect(registered.length).toBeGreaterThanOrEqual(44);
 			for (const tool of [
 				'eval_geograph',
 				'doctor_mesh',

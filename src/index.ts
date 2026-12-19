@@ -118,6 +118,54 @@ export {
 	type ProceduralMaterialMaps
 } from './material-graph.js';
 export { renderViralShowcase, type ViralShowcaseOptions, type ViralShowcaseResult } from './showcase-card.js';
+export {
+	equipCharacter,
+	generateWardrobeKit,
+	EQUIPMENT_CATALOG,
+	type EquipmentSlot,
+	type BodyBuildPreset,
+	type EquipmentItemId,
+	type EquipmentDescriptor,
+	type EquipCharacterOptions,
+	type EquipCharacterResult,
+	type WardrobeKitOptions,
+	type WardrobeLoadoutEntry,
+	type WardrobeKitResult
+} from './character-kit.js';
+export {
+	buildDungeon,
+	DUNGEON_PRESETS,
+	type DungeonTheme,
+	type DungeonSpec,
+	type DungeonRoom,
+	type BuiltDungeon
+} from './dungeon.js';
+export {
+	synthesizeSfx,
+	bakeClipAudioCueSheet,
+	encodeWavPcm16,
+	SFX_PRESETS,
+	type SfxPresetId,
+	type SfxPresetMeta,
+	type SynthesizeSfxOptions,
+	type SynthesizedSfx,
+	type ClipAudioCue,
+	type ClipAudioCueSheet
+} from './sfx.js';
+export {
+	exportUsda,
+	exportUsdz,
+	packAlignedUsdz,
+	exportBlenderScript,
+	type UsdzExportOptions,
+	type BlenderScriptOptions
+} from './export/usdz-blender.js';
+export {
+	autopilotAsset,
+	type AutopilotTarget,
+	type AutopilotOptions,
+	type AutopilotFile,
+	type AutopilotAudit,
+	type AutopilotResult
+} from './autopilot.js';
 export { VERSION } from './version.js';
-
-

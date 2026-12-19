@@ -1,8 +1,8 @@
 {
   "name": "clayform-3d-studio",
   "displayName": "Clayform 3D Studio & MCP for AI Agents",
-  "description": "Live 3D viewport preview, Part-ID inspector, Mesh Doctor (.glb/.obj/.stl/.3mf), and 1-click MCP setup for Cursor, VS Code Copilot & Claude Code.",
-  "version": "0.22.0",
+  "description": "Live 3D viewport preview, Part-ID inspector, Mesh Doctor (.glb/.usdz/.obj/.stl/.3mf), and 1-click 50-tool MCP setup for Cursor, VS Code Copilot & Claude Code.",
+  "version": "0.23.0",
   "publisher": "sadelabs",
   "license": "Apache-2.0",
   "repository": {

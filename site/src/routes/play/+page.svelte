@@ -12,12 +12,15 @@
 		buildScene,
 		critique,
 		emptyScene,
+		equipCharacter,
 		evaluateGeoGraph,
 		export3mf,
+		exportBlenderScript,
 		exportGlb,
 		exportPrefab,
 		exportQuadObj,
 		exportStl,
+		exportUsdz,
 		exportWebComponent,
 		extractFixes,
 		extractGlbClips,
@@ -938,6 +941,32 @@ Frame Time: 0.15
 		}
 	}
 
+	function downloadUsdz() {
+		if (!currentBuild) return;
+		const slug = (currentScene?.name || 'model').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+		const bytes = exportUsdz(currentBuild, { sceneName: currentScene?.name });
+		downloadBytes(bytes, `${slug}.usdz`, 'model/vnd.usdz+zip');
+		flashStatus(`Exported 64-byte aligned Apple AR / Vision Pro ${slug}.usdz`);
+	}
+
+	function downloadBlenderPy() {
+		if (!currentScene) return;
+		const slug = (currentScene.name || 'model').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+		const code = exportBlenderScript(currentScene, { collectionName: currentScene.name });
+		downloadBytes(new TextEncoder().encode(code), `${slug}.blender.py`, 'text/x-python;charset=utf-8');
+		flashStatus(`Exported editable Blender 4.x Python script ${slug}.blender.py`);
+	}
+
+	function applyEquipmentLoadout() {
+		if (!currentScene) return;
+		const eq = equipCharacter(currentScene, {
+			items: ['iron_helm', 'knight_sword', 'kite_shield', 'hero_cape'],
+			bodyBuild: 'heroic',
+			accentColor: '#1c3f94'
+		});
+		pushEdit(eq.scene, `Equipped modular helm, sword, shield & collision cape (${eq.sockets.join(', ')})`);
+	}
+
 	function manipulateSelectedPart(
 		action:
 			| { kind: 'scale'; factor: number }
@@ -1600,6 +1629,15 @@ Frame Time: 0.15
 			</button>
 			<button type="button" class="btn" data-agent-action="export-3mf" onclick={() => downloadPrintFile('3mf')}>
 				3D Print (.3mf)
+			</button>
+			<button type="button" class="btn" data-agent-action="export-usdz" onclick={downloadUsdz}>
+				Apple AR (.usdz)
+			</button>
+			<button type="button" class="btn" data-agent-action="export-blender-py" onclick={downloadBlenderPy}>
+				Blender 4.x (.py)
+			</button>
+			<button type="button" class="btn" data-agent-action="equip-loadout" onclick={applyEquipmentLoadout}>
+				+ Equip Loadout
 			</button>
 			<button
 				type="button"

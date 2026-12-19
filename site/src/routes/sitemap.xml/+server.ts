@@ -11,7 +11,9 @@ export function GET() {
 		{ loc: `${SITE_URL}/tools`, priority: '0.9', changefreq: 'weekly' },
 		{ loc: `${SITE_URL}/tools/svg-to-3d`, priority: '0.9', changefreq: 'weekly' },
 		{ loc: `${SITE_URL}/tools/mesh-doctor`, priority: '0.9', changefreq: 'weekly' },
+		{ loc: `${SITE_URL}/tools/dungeon-generator`, priority: '0.9', changefreq: 'weekly' },
 		{ loc: `${SITE_URL}/tools/sprite-baker`, priority: '0.9', changefreq: 'weekly' },
+		{ loc: `${SITE_URL}/tools/sfx-forge`, priority: '0.9', changefreq: 'weekly' },
 		{ loc: `${SITE_URL}/templates`, priority: '0.9', changefreq: 'weekly' },
 		...TEMPLATES.map((t) => ({
 			loc: `${SITE_URL}/templates/${t.id}`,
