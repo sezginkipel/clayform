@@ -1,5 +1,7 @@
 # Clayform (`@s1444/clayform`)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-sezginkipel-clayform-411dbdfb/badge.svg)](https://www.tensorblock.co/mcp/servers/github-sezginkipel-clayform-411dbdfb)
+
 [![npm version](https://img.shields.io/npm/v/@s1444/clayform?color=1c3f94&label=npm)](https://www.npmjs.com/package/@s1444/clayform)
 [![npm downloads](https://img.shields.io/npm/dm/@s1444/clayform?color=17532f)](https://www.npmjs.com/package/@s1444/clayform)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/sezginkipel/clayform/blob/main/LICENSE)
